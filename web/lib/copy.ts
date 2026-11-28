@@ -341,6 +341,7 @@ export const copy = {
     needsAi: "需要 AI",
     notApplicable: "不適用",
     rulesOnly: "只有規則",
+    ignoredExamples: (n: number) => `略過 ${n} 個範例檔`,
     cost: "這次健檢的 AI 成本",
     free: "這次只跑規則掃描，沒有花錢。",
     keyNote: "報告裡的金鑰只顯示前 4 碼。「資料庫權限」只看專案裡的 SQL 檔，看不到線上資料庫。",

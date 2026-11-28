@@ -17,8 +17,25 @@ from dataclasses import dataclass
 from scanner.files import FileInfo, Project
 from scanner.findings import Finding
 
-_JS_CLIENT_RE = re.compile(r"\bcreate(?:Browser|Server)?Client\s*\(")
-_ALLOWED_CLIENT_FILES = re.compile(r"(^|/)(db\.py|supabase_client\.py|lib/supabase/(client|server|admin)\.[jt]sx?)$")
+# 只有「從 @supabase/... 匯入」的 createClient 才是真的在建立連線。
+# 從自己的 `@/lib/supabase/client` 匯入、同樣叫 createClient 的，是呼叫專案統一的那一份——那正是該做的事，不能算散落。
+_SUPA_IMPORT_RE = re.compile(
+    r"""(?:import\s*\{(?P<imp>[^}]*)\}\s*from|(?:const|let|var)\s*\{(?P<req>[^}]*)\}\s*=\s*require\s*\()\s*['"]@supabase/[^'"]+['"]""")
+
+
+def _supabase_client_names(text: str) -> set[str]:
+    """這個檔案從 @supabase/ 套件匯入的 createXxxClient，回傳在檔案裡用的名字（含 `as` 改名）。"""
+    names = set()
+    for m in _SUPA_IMPORT_RE.finditer(text):
+        for part in (m.group("imp") or m.group("req") or "").split(","):
+            bits = re.split(r"\s+as\s+|\s*:\s*", part.strip())
+            if bits and re.fullmatch(r"create(?:Browser|Server)?Client", bits[0]):
+                names.add(bits[-1])
+    return names
+# Supabase 官方 Next.js 範本：lib/ 或 utils/supabase/ 底下的 client／server／middleware，加上根目錄的 middleware
+# （middleware 要直接讀寫 request 的 cookie，官方做法就是在那裡另外建一個，不算散落）
+_ALLOWED_CLIENT_FILES = re.compile(
+    r"(^|/)(db\.py|supabase_client\.py|(lib|utils)/supabase/(client|server|admin|middleware)\.[jt]sx?|(src/)?middleware\.[jt]s)$")
 
 _GUARD_NAMES = {"login_required", "admin_required", "super_admin_required", "staff_required",
                 "pastor_required", "require_login", "require_admin", "require_staff", "require_pastor",
@@ -102,7 +119,8 @@ def scan(proj: Project) -> tuple[list[Finding], list[DupGroup]]:
         if f.ext == ".py":
             sites += [(f.path, ln) for ln in _py_calls(f.text, "create_client")]
         else:
-            for m in _JS_CLIENT_RE.finditer(f.text):
+            real = _supabase_client_names(f.text)
+            for m in re.finditer(r"\b(" + "|".join(map(re.escape, real)) + r")\s*\(", f.text) if real else ():
                 line = f.lines[f.text.count("\n", 0, m.start())].lstrip()
                 if not line.startswith(("//", "*", "/*")):
                     sites.append((f.path, f.text.count("\n", 0, m.start()) + 1))
@@ -112,7 +130,8 @@ def scan(proj: Project) -> tuple[list[Finding], list[DupGroup]]:
     if proj.uses_supabase() and (len(files) >= 2 or (has_db and files)):
         out.append(Finding(
             category="duplication", severity="medium",
-            title=f"資料庫連線在 {len(files)} 個地方各自建立",
+            title=(f"除了 db.py，還有 {len(files)} 個地方自己建立資料庫連線" if has_db
+                   else f"資料庫連線在 {len(files)} 個地方各自建立"),
             plain_explanation=(f"Supabase 連線應該只在一個地方建立，其他地方共用。現在 {len(files)} 個檔案各自建了一份："
                                + "、".join(f"`{p}`" for p in files[:5])
                                + "。之後要換金鑰、加設定，很容易改了一個忘了另一個。"),

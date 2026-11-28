@@ -9,6 +9,7 @@ import json
 import sys
 from datetime import datetime, timezone
 
+import config
 from scanner.ai import auth as ai_auth
 from scanner.ai import drift as ai_drift
 from scanner.ai import duplication as ai_dup
@@ -73,6 +74,11 @@ def scan(path: str, use_ai: bool = True, dry_run: bool = False, progress_file: s
     prog.emit(40, "檢查資料庫權限", found=len(findings))
     coverage["secrets"] = {"status": "done", "note": f"掃描 {len(proj.files)} 個檔案"
                            + ("；有 git：只看會被 commit 的檔案，並檢查歷史裡的 .env 類檔名" if proj.has_git else "；沒有 git，無法判斷檔案有沒有 commit")}
+    skipped = [f.path for f in proj.files if proj.secret_check_skipped(f)]
+    if skipped:
+        # 要讓人看得到：不然把整個專案寫進 .repodoctorignore 就能拿滿分，報告卻一個字都沒提
+        coverage["secrets"]["note"] += f"；依 {config.IGNORE_FILE} 略過 {len(skipped)} 個範例檔"
+        coverage["secrets"]["ignored"] = skipped
     db = supabase_rls.scan(proj)
     findings += db
     coverage["database"] = ({"status": "done", "note": "只看 SQL migration 檔，看不到線上資料庫"} if proj.uses_supabase()

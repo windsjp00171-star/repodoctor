@@ -86,7 +86,9 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
           const note =
             v == null
               ? AI_CATS.has(k) && st === "skipped" ? copy.report.needsAi : copy.report.notApplicable
-              : k === "duplication" && st === "partial" ? copy.report.rulesOnly : null;
+              : k === "duplication" && st === "partial" ? copy.report.rulesOnly
+              : k === "secrets" && report.coverage.secrets?.ignored?.length ? copy.report.ignoredExamples(report.coverage.secrets.ignored.length)
+              : null;
           return (
             <div key={k} className="flex flex-col items-center gap-1 rounded-card border border-border bg-surface p-3 text-center">
               <ScoreRing score={v} size={56} label={label} />
