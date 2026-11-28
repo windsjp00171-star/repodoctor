@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### 修正
+- 隱私權政策與使用條款的「最後更新」日期停在 11/23，但之後加了 Groq、秒檢、徽章，改為 11/28；AI 分析註明測試期只開放受邀帳號
+- 出事處理手冊補上 Groq API key 的換法
 ### 新增
 - 自動檢查（`.github/workflows/ci.yml`）：每個 PR 與推到 main 時跑 worker 測試、資料庫權限（RLS）測試、網站型別檢查與建置、套件漏洞檢查；不用任何 secrets，外人的 PR 碰不到金鑰
 - Dependabot（`.github/dependabot.yml`）：網站、worker、GitHub Actions 的套件有新版本或漏洞時自動開 PR
