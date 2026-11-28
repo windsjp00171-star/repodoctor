@@ -17,6 +17,7 @@
 | **Supabase secret key** | 可以讀寫整個資料庫（所有人的報告、email） | Supabase → Project Settings → API Keys → 產生新的 secret key，刪掉舊的 | Actions secret `SUPABASE_SECRET_KEY`（Render 的環境變數） |
 | **叫醒鈴的 GitHub token** | 只能觸發 worker 跑一次，影響小 | GitHub → Settings → Developer settings → Fine-grained tokens → 重新產生 | Supabase SQL Editor：`select vault.update_secret((select id from vault.secrets where name = 'github_dispatch_token'), '<新 token>');` |
 | **Anthropic API key** | 別人可以花你的錢 | console.anthropic.com → API Keys → 停用舊的、建立新的 | Actions secret `ANTHROPIC_API_KEY` |
+| **Groq API key** | 別人可以用你的額度 | console.groq.com → API Keys → 刪掉舊的、建立新的 | Actions secret `GROQ_API_KEY` |
 | **GitHub OAuth App secret** | 可以假冒登入流程 | GitHub → OAuth Apps → Generate a new client secret | Supabase → Authentication → Providers → GitHub |
 
 情況嚴重（例如確定資料庫被讀走）時，可以先**整個停掉**：
