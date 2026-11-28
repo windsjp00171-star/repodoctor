@@ -53,10 +53,10 @@ _KNOWN = [
 ]
 _KNOWN_RE = [(k, p, e, s, re.compile(rx)) for k, p, e, s, rx in _KNOWN]
 
-# 設計上就公開的值：服務商自己寫在每一張網頁原始碼裡，所有人拿到的是同一把，作廢不了也不需要作廢。
+# 設計上就公開的值（只收官方或服務商自己公開的值，註明出處；不因某個專案報了就加，見 CLAUDE.md「不要過擬合」）：服務商自己寫在每一張網頁原始碼裡，所有人拿到的是同一把，作廢不了也不需要作廢。
 # 報出來只會讓人去「換」一把根本換不了的鑰匙。拆成兩段寫，免得本工具掃自己時把這裡當成金鑰。
 _PUBLIC_VALUES = {
-    "AIza" + "SyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8",   # YouTube 網頁版（youtubei / InnerTube）內建的 key
+    "AIza" + "SyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8",   # YouTube 網頁版（youtubei / InnerTube）內建的 key；出處：youtube.com 任一頁原始碼的 INNERTUBE_API_KEY
 }
 
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")
