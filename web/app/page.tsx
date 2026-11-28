@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HeroPreview } from "@/components/HeroPreview";
 import { QuickScanForm } from "@/components/QuickScanForm";
 import { copy } from "@/lib/copy";
 import { createClient } from "@/lib/supabase/server";
@@ -17,23 +18,28 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           <a href={UNINSTALL_URL} className="text-primary underline-offset-4 hover:underline">{copy.dashboard.uninstall}</a>
         </p>
       )}
-      <header className="flex flex-col gap-5 pt-8">
-        <div className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-primary">{copy.brand}</div>
-        <h1 className="max-w-3xl text-4xl font-bold leading-tight text-balance">{copy.landing.headline}</h1>
-        <p className="max-w-2xl text-lg text-muted">{copy.landing.sub}</p>
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-3">
-            <Link href={user ? "/dashboard" : "/login"}
-              className="inline-block rounded-md bg-primary px-6 py-3 text-lg font-semibold text-bg transition hover:brightness-110">
-              {user ? copy.landing.dashboard : copy.landing.cta}
+      <header className="grid items-center gap-8 pt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
+        <div className="flex flex-col gap-5">
+          <div className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-primary">{copy.brand}</div>
+          <h1 className="text-4xl font-bold leading-tight text-balance">{copy.landing.headline}</h1>
+          <p className="text-lg text-muted">{copy.landing.sub}</p>
+          {user ? (
+            <Link href="/dashboard"
+              className="inline-block self-start rounded-md bg-primary px-6 py-3 text-lg font-semibold text-bg transition hover:brightness-110">
+              {copy.landing.dashboard}
             </Link>
-            <Link href="/demo"
-              className="inline-block rounded-md border border-primary px-6 py-3 text-lg font-semibold text-primary transition hover:bg-primary/10">
-              {copy.landing.demo}
-            </Link>
+          ) : (
+            <QuickScanForm label={copy.landing.quickLabel} hero />
+          )}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            {!user && (
+              <Link href="/login" className="rounded-md border border-primary px-4 py-2 font-semibold text-primary transition hover:bg-primary/10">
+                {copy.landing.private}
+              </Link>
+            )}
+            <Link href="/demo" className="text-primary underline-offset-4 hover:underline">{copy.landing.demo} →</Link>
           </div>
-          {!user && <p className="text-sm text-muted">{copy.landing.ctaNote}</p>}
-          <ul className="flex flex-wrap gap-2 pt-1" aria-label={copy.landing.securityLink}>
+          <ul className="flex flex-wrap gap-2" aria-label={copy.landing.securityLink}>
             {copy.landing.trust.map((t) => (
               <li key={t}>
                 <Link href="/security" className="inline-flex items-center gap-1 rounded-full border border-healthy/50 px-3 py-1 text-xs text-healthy hover:bg-healthy/10">
@@ -43,7 +49,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
             ))}
           </ul>
         </div>
-        <div className="max-w-2xl"><QuickScanForm /></div>
+        <HeroPreview />
       </header>
       <section className="flex flex-col gap-4">
         <h2 className="text-2xl font-bold text-balance">{copy.improve.landingTitle}</h2>
