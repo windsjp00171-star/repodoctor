@@ -91,4 +91,4 @@ pytest
 - **這是公開 repo（AGPL-3.0）**：不要 commit 金鑰、使用者資料、商業計畫或真實的健檢報告；示範一律用假資料
 - 每次 commit 前更新 `CHANGELOG.md`（Rule 16）
 - 工作階段結束輸出 Session Snapshot（Rule 13）
-- 測試通過就直接合併，不用再問（Rule 19）
+- 測試通過就直接合併，不用再問（Rule 19）——「測試通過」以 PR 上的 `ci` 三個檢查全綠為準
