@@ -53,6 +53,12 @@ _KNOWN = [
 ]
 _KNOWN_RE = [(k, p, e, s, re.compile(rx)) for k, p, e, s, rx in _KNOWN]
 
+# 設計上就公開的值：服務商自己寫在每一張網頁原始碼裡，所有人拿到的是同一把，作廢不了也不需要作廢。
+# 報出來只會讓人去「換」一把根本換不了的鑰匙。拆成兩段寫，免得本工具掃自己時把這裡當成金鑰。
+_PUBLIC_VALUES = {
+    "AIza" + "SyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8",   # YouTube 網頁版（youtubei / InnerTube）內建的 key
+}
+
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")
 
 # 變數名像金鑰：FOO_SECRET = "..."、"apiKey": "..."、TOKEN=... （.env 沒引號）
@@ -127,7 +133,7 @@ def detect(text: str, include_loose: bool = False, allow_unquoted: bool = False)
 
     for kind, provider, env, sev, rx in _KNOWN_RE:
         for m in rx.finditer(text):
-            add(Secret(m.start(), m.end(), m.group(0), kind, provider, env, True, sev))
+            add(Secret(m.start(), m.end(), m.group(0), kind, provider, env, m.group(0) not in _PUBLIC_VALUES, sev))
 
     for m in _JWT_RE.finditer(text):
         role = _jwt_role(m.group(0))
@@ -154,3 +160,12 @@ def detect(text: str, include_loose: bool = False, allow_unquoted: bool = False)
                 add(Secret(m.start(), m.end(), v, "高熵字串", "", "", False))
 
     return sorted(found, key=lambda s: s.start)
+
+
+# 連線字串常把密碼夾在網址裡（postgres://user:pass@...），名字不像金鑰也要算
+_ENV_NAME_RE = re.compile(r"(?im)^\s*(?:export\s+)?(?:" + _NAME + r"|[A-Za-z0-9_]*(?:DATABASE_URL|_DSN|CONNECTION_STRING))\s*=")
+
+
+def has_secret_name(text: str) -> bool:
+    """.env 類檔案裡有沒有「名字像金鑰」的變數（值可以是空的——空的也代表有人會填進去）。"""
+    return bool(_ENV_NAME_RE.search(text or ""))

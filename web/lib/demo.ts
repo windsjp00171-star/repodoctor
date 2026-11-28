@@ -19,8 +19,8 @@ const findings: Finding[] = ([
   },
   {
     category: "database", severity: "critical", source: "rule", fingerprint: "demo-rls-missing",
-    title: "2 張資料表沒有上鎖",
-    plain_explanation: "todos 和 profiles 這兩張資料表沒有開 Row Level Security。只要有人拿到網站上公開的 Supabase 網址和金鑰，就能讀寫所有人的資料。",
+    title: "2 張資料表在程式裡看不到上鎖",
+    plain_explanation: "請先到 Supabase 後台確認——如果是在後台手動開的，程式裡看不到。todos 和 profiles 這兩張資料表在 SQL 檔裡沒有開 Row Level Security。只要有人拿到網站上公開的 Supabase 網址和金鑰，就能讀寫所有人的資料。",
     advanced_explanation: "在 `supabase/migrations/20260301_init.sql` 建立了 `todos`、`profiles`，但整個專案找不到對它們的 `enable row level security`。",
     file_path: "supabase/migrations/20260301_init.sql", line: 3,
     masked_snippet: "create table public.todos (",

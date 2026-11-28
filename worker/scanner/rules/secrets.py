@@ -4,7 +4,7 @@ from __future__ import annotations
 from scanner.files import Project, is_env_like
 from scanner.findings import Finding
 from scanner.masking import allow_unquoted, for_report, preview
-from scanner.secret_patterns import detect
+from scanner.secret_patterns import detect, has_secret_name
 
 
 def _fix_prompt(file: str, line: int, kind: str, p4: str, env: str, provider: str, committed: bool) -> str:
@@ -29,7 +29,7 @@ def scan(proj: Project, on_file=None) -> list[Finding]:
     for f in proj.files:
         if on_file:
             on_file(f.path, len(out))
-        if not f.text:
+        if not f.text or proj.secret_check_skipped(f):
             continue
         unq = allow_unquoted(f)
         lines = f.lines
@@ -55,7 +55,9 @@ def scan(proj: Project, on_file=None) -> list[Finding]:
                 extra={"key_prefix": preview(s.value), "committed": f.tracked},
             ))
 
-        if is_env_like(f.name) and f.tracked:
+        # .env 類檔案進了 git：裡面連一個「名字像金鑰」的變數都沒有（例如只有 `VITE_DEMO=1`）就不報，
+        # 那是設定旗標不是金鑰。私鑰、憑證檔不看內容，一律報。
+        if is_env_like(f.name) and f.tracked and (not f.name.lower().startswith(".env") or has_secret_name(f.text)):
             if not any(x.file_path == f.path for x in out):
                 out.append(Finding(
                     category="secrets", severity="high",

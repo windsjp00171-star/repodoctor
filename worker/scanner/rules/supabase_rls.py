@@ -125,8 +125,11 @@ def scan(proj: Project) -> list[Finding]:
         shown = "、".join(f"`{t}`" for t in missing[:8]) + (f" 等 {len(missing)} 張表" if len(missing) > 8 else "")
         out.append(Finding(
             category="database", severity="critical",
-            title=f"{len(missing)} 張資料表沒有上鎖",
-            plain_explanation=(f"{shown} 在 SQL 檔裡沒有開「Row Level Security（列層級鎖）」。"
+            # 程式只看得到 migration 檔；在後台手動開的鎖看不到（實測過：程式裡 30 張沒鎖，後台實際只有 6 張）。
+            # 所以標題講「看不到上鎖」，不講「沒有上鎖」，並把「去後台確認」放在白話說明的第一句。
+            title=f"{len(missing)} 張資料表在程式裡看不到上鎖",
+            plain_explanation=(f"請先到 Supabase 後台確認這些表有沒有顯示 RLS enabled——如果是在後台手動開的，程式裡看不到。"
+                               f"{shown} 在 SQL 檔裡沒有開「Row Level Security（列層級鎖）」。"
                                f"沒上鎖的表，只要有人拿到你的 Supabase 網址和公開金鑰（anon key，前端本來就看得到），"
                                f"就能直接讀、甚至改裡面的資料。"),
             advanced_explanation=(f"在 {len(sql_files)} 個 SQL 檔中找到 {len(created)} 張 public 表，"

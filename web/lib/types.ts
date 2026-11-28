@@ -29,7 +29,7 @@ export interface ScanRow {
   score: number | null;
   category_scores: Record<string, number | null> | null;
   summary: Record<Severity, number> | null;
-  coverage: Record<string, { status: string; note: string }> | null;
+  coverage: Record<string, { status: string; note: string; ignored?: string[] }> | null;
   meta: { project: string; files_scanned: number; languages: string[] } | null;
   token_usage: {
     total: { input_tokens: number; output_tokens: number; cost_usd: number; cost_twd: number };
@@ -54,7 +54,7 @@ export interface Report {
   score: number | null;
   category_scores: Record<string, number | null>;
   summary: Record<Severity, number>;
-  coverage: Record<string, { status: string; note: string }>;
+  coverage: Record<string, { status: string; note: string; ignored?: string[] }>;
   findings: Finding[];
   files_scanned: number;
   languages: string[];

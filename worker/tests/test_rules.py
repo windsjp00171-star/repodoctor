@@ -159,3 +159,75 @@ def test_no_ai_marks_ai_categories_as_not_scored(leaky_flask):
     assert r["category_scores"]["auth"] is None and r["category_scores"]["drift"] is None
     assert r["score"] <= 59   # 有緊急問題
     assert r["token_usage"]["total"]["cost_usd"] == 0
+
+
+# ── 2026-11-28：拿 16 個真實專案健檢後修掉的誤報 ──
+
+def test_calling_the_projects_own_wrapper_is_not_scattering(tmp_path):
+    """Next.js 標準寫法：lib/supabase/client.ts 包一層，其他檔案呼叫那一層。呼叫的不算各自建立。"""
+    write(tmp_path, {"package.json": '{"dependencies":{"@supabase/ssr":"0"}}',
+                     "lib/supabase/client.ts": "import { createBrowserClient } from '@supabase/ssr'\n"
+                                               "export function createClient() { return createBrowserClient(a, b) }\n",
+                     "app/page.tsx": "import { createClient } from '@/lib/supabase/client'\nconst s = createClient()\n",
+                     "components/A.tsx": "import { createClient } from \"@/lib/supabase/client\"\ncreateClient().from('x')\n"})
+    fs, _ = candidates.scan(load_project(tmp_path))
+    assert fs == []
+
+
+def test_direct_supabase_clients_in_two_files_still_count(tmp_path):
+    write(tmp_path, {"package.json": '{"dependencies":{"@supabase/supabase-js":"2"}}',
+                     "a.ts": "import { createClient } from '@supabase/supabase-js'\nconst s = createClient(u, k)\n",
+                     "b.js": "const { createClient: mk } = require('@supabase/supabase-js')\nconst s = mk(u, k)\n"})
+    fs, _ = candidates.scan(load_project(tmp_path))
+    assert [x["file"] for x in fs[0].extra["sites"]] == ["a.ts", "b.js"]
+
+
+def test_committed_env_with_only_flags_is_not_reported(tmp_path):
+    write(tmp_path, {".env.demo": "VITE_DEMO=1\nVITE_TITLE=示範\n", ".env.staging": "OPENAI_API_KEY=\n",
+                     ".env.db": "DATABASE_URL=\n", "a.py": "x=1\n"})
+    git_init(tmp_path)
+    fs = secrets.scan(load_project(tmp_path))
+    assert sorted(f.file_path for f in fs if f.rule_id == "secrets.env_tracked") == [".env.db", ".env.staging"]
+
+
+def test_known_public_value_is_not_reported_but_still_masked():
+    from scanner.secret_patterns import _PUBLIC_VALUES
+    pub = next(iter(_PUBLIC_VALUES))
+    assert [s.confident for s in detect(f"KEY = '{pub}'")] == [False]
+    other = "AIza" + "Xy7" * 11 + "Q4"
+    assert [s.confident for s in detect(f"KEY = '{other}'")] == [True]
+
+
+def test_rls_title_says_not_visible_and_points_to_dashboard(leaky_flask):
+    rls = next(f for f in supabase_rls.scan(load_project(leaky_flask)) if f.rule_id == "database.rls_disabled")
+    assert "看不到上鎖" in rls.title
+    assert rls.plain_explanation.startswith("請先到 Supabase 後台確認")
+
+
+def test_repodoctorignore_skips_examples_but_never_env_files(tmp_path):
+    write(tmp_path, {".repodoctorignore": "# 課程裡的錯誤示範\nlessons/\n*.example.js\n",
+                     "lessons/m6.js": f'API_KEY = "{FAKE["anthropic"]}"\n',
+                     "demo.example.js": f'API_KEY = "{FAKE["groq"]}"\n',
+                     "lessons/.env": f"GROQ_API_KEY={FAKE['groq']}\n",
+                     "app.py": f'KEY = "{FAKE["anthropic"]}"\n'})
+    git_init(tmp_path)
+    fs = secrets.scan(load_project(tmp_path))
+    assert sorted(f.file_path for f in fs if f.rule_id == "secrets.in_file") == ["app.py", "lessons/.env"]
+
+
+def test_repodoctorignore_is_visible_in_the_report(tmp_path):
+    write(tmp_path, {".repodoctorignore": "lessons/\n", "lessons/m6.js": f'API_KEY = "{FAKE["anthropic"]}"\n'})
+    git_init(tmp_path)
+    cov = scan(str(tmp_path), use_ai=False)["coverage"]["secrets"]
+    assert cov["ignored"] == ["lessons/m6.js"] and "略過 1 個範例檔" in cov["note"]
+
+
+def test_middleware_client_is_the_official_nextjs_pattern(tmp_path):
+    write(tmp_path, {"package.json": '{"dependencies":{"@supabase/ssr":"0"}}',
+                     "utils/supabase/server.ts": "import { createServerClient } from '@supabase/ssr'\nexport const c = () => createServerClient(a, b, {})\n",
+                     "middleware.ts": "import { createServerClient } from '@supabase/ssr'\nconst s = createServerClient(a, b, {})\n",
+                     "app/x.ts": "import { createClient } from '@supabase/supabase-js'\nconst s = createClient(u, k)\n",
+                     "app/y.ts": "import { createClient } from '@supabase/supabase-js'\nconst s = createClient(u, k)\n"})
+    fs, _ = candidates.scan(load_project(tmp_path))
+    # 真的散落的兩個要報；middleware 不在名單裡（只剩 middleware 一個時本來就不報，測不出差別）
+    assert [x["file"] for x in fs[0].extra["sites"]] == ["app/x.ts", "app/y.ts"]

@@ -13,6 +13,18 @@ Vibe coder 的程式健檢醫生：連上 GitHub，用中文白話告訴你專�
 | 專案衛生（`.env` 被 commit、超長檔案、重複的 Supabase client…） | 規則掃描 |
 | 登入與權限、重複程式、規範落差（程式跟 CLAUDE.md 對不上） | AI 分析（選用） |
 
+### 教學範例被當成金鑰？
+
+專案裡刻意寫的錯誤示範（課程教材、測試資料），可以在專案最外層放一個 `.repodoctorignore`，一行一個路徑：
+
+```
+# 課程裡的錯誤示範
+lessons/
+tests/fixtures/*.js
+```
+
+只影響金鑰檢查，而且報告上會寫出「略過 N 個範例檔」。`.env`、私鑰這類檔案寫進去也照樣檢查。
+
 ## 隱私設計
 
 - GitHub App 只有**唯讀**權限（Contents、Metadata），改不了你的程式

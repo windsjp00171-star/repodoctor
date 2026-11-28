@@ -6,6 +6,7 @@ Phase 1 是從 GitHub 淺層 clone，本來就只有已 commit 的檔案，行�
 """
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import subprocess
@@ -44,6 +45,18 @@ class Project:
     has_git: bool
     commit_sha: str | None = None
     history_env_files: list[str] = field(default_factory=list)  # 歷史裡曾 commit、現在已不在的金鑰類檔名
+    ignore_patterns: list[str] = field(default_factory=list)    # .repodoctorignore：刻意的範例／教材，不做金鑰檢查
+
+    def secret_check_skipped(self, f: "FileInfo") -> bool:
+        """這個檔案是使用者標記的範例檔，不檢查金鑰。.env、私鑰這類檔案永遠要檢查，標了也不算。"""
+        if not self.ignore_patterns or is_env_like(f.name):
+            return False
+        for pat in self.ignore_patterns:
+            if pat.endswith("/") and (f.path.startswith(pat) or ("/" + pat) in ("/" + f.path)):
+                return True
+            if fnmatch.fnmatch(f.path, pat) or ("/" not in pat and fnmatch.fnmatch(f.name, pat)):
+                return True
+        return False
 
     def get(self, path: str) -> FileInfo | None:
         return next((f for f in self.files if f.path == path), None)
@@ -136,6 +149,10 @@ def load_project(root: str | os.PathLike) -> Project:
         files.append(FileInfo(rel, p, size, (rel in tracked) if has_git else None, _read_text(p, size)))
 
     proj = Project(root, files, has_git)
+    ign = root / config.IGNORE_FILE
+    if ign.is_file():
+        proj.ignore_patterns = [ln.strip().lstrip("/") for ln in ign.read_text(encoding="utf-8", errors="replace").splitlines()
+                                if ln.strip() and not ln.lstrip().startswith("#")]
     if has_git:
         proj.commit_sha = (_git(root, "rev-parse", "HEAD") or "").strip() or None
         hist = _git(root, "log", "--all", "--diff-filter=A", "--name-only", "--format=")
