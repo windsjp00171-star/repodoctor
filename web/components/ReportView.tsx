@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { allCriticalPrompt, copy, scoreContext } from "@/lib/copy";
+import { batchFixPrompt, copy, scoreContext } from "@/lib/copy";
 import type { Previous } from "@/lib/improve";
 import type { Receipt } from "@/lib/receipt";
 import type { Report } from "@/lib/types";
@@ -105,10 +105,15 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
 
       {!expired && <ImprovePanel report={report} previous={previous} />}
 
-      {critical.length > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-critical/60 bg-surface p-4">
-          <p className="text-sm">有 {critical.length} 個緊急問題。可以一次複製全部，貼給 Claude Code 一個一個修。</p>
-          <CopyButton text={allCriticalPrompt(context, critical.map((f) => f.fix_prompt))} label={copy.report.allCritical} />
+      {!expired && report.findings.length > 1 && (
+        <div className={`flex flex-col gap-3 rounded-card border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between ${critical.length ? "border-critical/60" : "border-border"}`}>
+          <p className="text-sm sm:min-w-0 sm:flex-1">{copy.report.batchNote(report.findings.length)}</p>
+          <div className="flex flex-wrap gap-2">
+            {critical.length > 0 && critical.length < report.findings.length && (
+              <CopyButton text={batchFixPrompt(context, critical)} label={copy.report.batchCritical(critical.length)} />
+            )}
+            <CopyButton text={batchFixPrompt(context, report.findings)} label={copy.report.batchAll(report.findings.length)} />
+          </div>
         </div>
       )}
 

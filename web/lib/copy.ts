@@ -337,7 +337,9 @@ export const copy = {
     copy: "複製指令",
     copied: "已複製",
     copyFallback: "已選取，請按複製",
-    allCritical: "複製全部緊急問題的指令",
+    batchAll: (n: number) => `複製全部 ${n} 個的修復指令`,
+    batchCritical: (n: number) => `只複製緊急的 ${n} 個`,
+    batchNote: (n: number) => `共 ${n} 個問題。不用一個一個複製：一次複製全部，貼給 Claude Code，它會照嚴重程度一個一個修，每修完一個先停下來讓你確認。`,
     noFindings: "這一次沒有發現問題。",
     needsAi: "需要 AI",
     notApplicable: "不適用",
@@ -382,6 +384,12 @@ export function scoreContext(r: { project: string; score: number | null; categor
 
 export const withScore = (context: string, prompt: string) => `${context}\n\n── 這次要修的問題 ──\n${prompt}`;
 
-export const allCriticalPrompt = (context: string, prompts: string[]) =>
-  `${context}\n\n以下是 ${prompts.length} 個緊急問題。請一個一個處理，每處理完一個先停下來讓我確認，再做下一個。\n\n` +
-  prompts.map((p, i) => `── 第 ${i + 1} 個 ──\n${p}`).join("\n\n");
+/** 一次複製多個問題的修復指令。items 已照嚴重程度排好（報告本來就是這個順序）。 */
+export const batchFixPrompt = (
+  context: string,
+  items: { severity: string; title: string; fix_prompt: string }[],
+) =>
+  `${context}\n\n以下是這次健檢找到的 ${items.length} 個問題，已照嚴重程度排好（最危險的在前面）。\n` +
+  "請先列出你打算的處理順序給我看；之後一個一個處理，每處理完一個先停下來讓我確認，再做下一個。\n" +
+  "如果某一個你查了之後發現跟專案實際狀況不符（例如資料庫其實已經設定好了），直接告訴我，不要為了照指令硬改。\n\n" +
+  items.map((f, i) => `── 第 ${i + 1} 個（${copy.severities[f.severity] ?? f.severity}）${f.title} ──\n${f.fix_prompt}`).join("\n\n");
