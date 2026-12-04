@@ -76,7 +76,8 @@ def test_teaching_fakes_are_not_flagged():
 def test_rls_missing_tables(leaky_flask):
     fs = supabase_rls.scan(load_project(leaky_flask))
     rls = [f for f in fs if f.rule_id == "database.rls_disabled"]
-    assert len(rls) == 1 and rls[0].severity == "critical"
+    # 程式裡看不到上鎖 ≠ 確定沒鎖（可能是後台手動開的），所以是「高」不是「緊急」
+    assert len(rls) == 1 and rls[0].severity == "high"
     assert rls[0].extra["tables"] == ["members"]   # orders 有開；註解裡的、auth.* 不算
 
 
@@ -201,7 +202,8 @@ def test_known_public_value_is_not_reported_but_still_masked():
 def test_rls_title_says_not_visible_and_points_to_dashboard(leaky_flask):
     rls = next(f for f in supabase_rls.scan(load_project(leaky_flask)) if f.rule_id == "database.rls_disabled")
     assert "看不到上鎖" in rls.title
-    assert rls.plain_explanation.startswith("請先到 Supabase 後台確認")
+    # 兩種可能都要講出來：後台手動開過（安全，只是沒記進程式碼）／真的沒開
+    assert "後台手動開過" in rls.plain_explanation and "真的沒開" in rls.plain_explanation
 
 
 def test_repodoctorignore_skips_examples_but_never_env_files(tmp_path):
@@ -231,3 +233,31 @@ def test_middleware_client_is_the_official_nextjs_pattern(tmp_path):
     fs, _ = candidates.scan(load_project(tmp_path))
     # 真的散落的兩個要報；middleware 不在名單裡（只剩 middleware 一個時本來就不報，測不出差別）
     assert [x["file"] for x in fs[0].extra["sites"]] == ["app/x.ts", "app/y.ts"]
+
+
+# ── RLS：看不到 vs 明確關掉（2026-12-04：使用者回報「資料庫有鎖，健檢說沒寫」）──
+
+def test_unseen_rls_fix_prompt_checks_the_database_first(tmp_path):
+    write(tmp_path, {"requirements.txt": "supabase\n", "m.sql": "create table todos (id int);\n"})
+    f = next(x for x in supabase_rls.scan(load_project(tmp_path)) if x.rule_id == "database.rls_disabled")
+    assert f.severity == "high"
+    first_step = f.fix_prompt.split("2.")[0]
+    assert "relrowsecurity" in first_step and "'todos'" in first_step   # 第一步是查資料庫，不是直接改
+    assert "已上鎖（true）" in f.fix_prompt                                 # 有鎖的話只要記進程式碼
+
+
+def test_explicitly_disabled_rls_stays_critical(tmp_path):
+    write(tmp_path, {"requirements.txt": "supabase\n", "m.sql":
+                     "create table a (id int);\nalter table a enable row level security;\n"
+                     "create table b (id int);\nalter table public.b disable row level security;\n"})
+    by_rule = {x.rule_id: x for x in supabase_rls.scan(load_project(tmp_path))}
+    assert by_rule["database.rls_turned_off"].severity == "critical"
+    assert by_rule["database.rls_turned_off"].extra["tables"] == ["b"]
+    assert "database.rls_disabled" not in by_rule        # b 不會同時被算成「看不到」
+
+
+def test_disable_then_enable_later_is_fine(tmp_path):
+    write(tmp_path, {"requirements.txt": "supabase\n",
+                     "001.sql": "create table a (id int);\nalter table a disable row level security;\n",
+                     "002.sql": "alter table a enable row level security;\n"})
+    assert supabase_rls.scan(load_project(tmp_path)) == []

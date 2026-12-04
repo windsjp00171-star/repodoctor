@@ -103,6 +103,7 @@ def scan(proj: Project) -> list[Finding]:
 
     created: dict[str, str] = {}     # table -> 第一個建立它的檔案
     enabled: set[str] = set()
+    disabled: dict[str, str] = {}    # table -> 最後一次明確 DISABLE 它的檔案（之後又 ENABLE 就移除）
     dynamic_files: list[str] = []
     for f in sorted(sql_files, key=lambda x: x.path):
         sql = _COMMENT_RE.sub(" ", f.text)
@@ -111,37 +112,76 @@ def scan(proj: Project) -> list[Finding]:
             if schema_m and schema_m.group(1).lower() != "public":
                 continue   # auth.*、storage.* 等不是我們的表
             created.setdefault(m.group(1).lower(), f.path)
-        enabled |= {m.group(1).lower() for m in _ENABLE_RE.finditer(sql)}
+        for m in _ENABLE_RE.finditer(sql):
+            enabled.add(m.group(1).lower())
+            disabled.pop(m.group(1).lower(), None)
         for m in _DISABLE_RE.finditer(sql):
             enabled.discard(m.group(1).lower())
+            disabled[m.group(1).lower()] = f.path
         for m in _DROP_RE.finditer(sql):
             created.pop(m.group(1).lower(), None)
+            disabled.pop(m.group(1).lower(), None)
         if _DYNAMIC_ENABLE_RE.search(sql):
             dynamic_files.append(f.path)
 
-    missing = sorted(t for t in created if t not in enabled)
+    # ── 程式裡明確把鎖關掉：這是寫出來的事實，不是「看不到」，維持緊急 ──
+    turned_off = sorted(t for t in disabled if t in created)
+    if turned_off:
+        shown = "、".join(f"`{t}`" for t in turned_off[:8]) + (f" 等 {len(turned_off)} 張表" if len(turned_off) > 8 else "")
+        out.append(Finding(
+            category="database", severity="critical",
+            title=f"{len(turned_off)} 張資料表在程式裡被關掉鎖",
+            plain_explanation=(f"{shown} 在 SQL 檔裡被明確寫了 `DISABLE ROW LEVEL SECURITY`（把列層級鎖關掉）。"
+                               f"只要有人拿到你的 Supabase 網址和公開金鑰（anon key，前端本來就看得到），"
+                               f"就能直接讀、甚至改這些表的資料。"),
+            advanced_explanation=("`" + "`、`".join(sorted({disabled[t] for t in turned_off})) + "` 裡有 "
+                                  "`ALTER TABLE … DISABLE ROW LEVEL SECURITY`，之後的 SQL 檔沒有再打開。"),
+            fix_prompt=("以下資料表在 migration 裡被明確關掉了 RLS：\n"
+                        + "\n".join(f"- {t}" for t in turned_off) + "\n"
+                        "1. 先說明：當初為什麼要關？是不是有前端直接用 anon key 讀寫這張表？列給我看，等我決定。\n"
+                        "2. 決定要開的話：新增一個 migration（不要改舊的），`ALTER TABLE public.<表名> ENABLE ROW LEVEL SECURITY;`；"
+                        "前端真的需要讀寫的表，另外寫 policy，不要直接鎖死。\n"
+                        "3. 改資料庫之前先把完整 SQL 給我看，我確認了再執行。\n"
+                        "4. 驗證：用 anon key 查詢這些表拿不到不該拿的資料；網站功能照常。"),
+            rule_id="database.rls_turned_off", file_path=disabled[turned_off[0]],
+            fingerprint_key="rls_off",
+            extra={"tables": turned_off},
+        ))
+
+    # ── 程式裡看不到上鎖：可能真的沒鎖，也可能是在 Supabase 後台手動開的 ──
+    # 健檢看不到線上資料庫。實測（2026-11-28，三個專案）：程式裡看不到鎖的 36 張表，後台實際只有 6 張沒鎖。
+    # 所以是「高」不是「緊急」（不把總分壓到 59 以下），而且修復指令第一步是**先去資料庫確認**；
+    # 確認有鎖的話，要做的是把現況記進程式碼，不是再鎖一次。
+    missing = sorted(t for t in created if t not in enabled and t not in disabled)
     if missing and not dynamic_files:
         first_file = created[missing[0]]
         shown = "、".join(f"`{t}`" for t in missing[:8]) + (f" 等 {len(missing)} 張表" if len(missing) > 8 else "")
+        names_sql = ", ".join(f"'{t}'" for t in missing)
         out.append(Finding(
-            category="database", severity="critical",
-            # 程式只看得到 migration 檔；在後台手動開的鎖看不到（實測過：程式裡 30 張沒鎖，後台實際只有 6 張）。
-            # 所以標題講「看不到上鎖」，不講「沒有上鎖」，並把「去後台確認」放在白話說明的第一句。
+            category="database", severity="high",
             title=f"{len(missing)} 張資料表在程式裡看不到上鎖",
-            plain_explanation=(f"請先到 Supabase 後台確認這些表有沒有顯示 RLS enabled——如果是在後台手動開的，程式裡看不到。"
-                               f"{shown} 在 SQL 檔裡沒有開「Row Level Security（列層級鎖）」。"
-                               f"沒上鎖的表，只要有人拿到你的 Supabase 網址和公開金鑰（anon key，前端本來就看得到），"
-                               f"就能直接讀、甚至改裡面的資料。"),
+            plain_explanation=(f"{shown} 在專案的 SQL 檔裡找不到「Row Level Security（列層級鎖）」。"
+                               f"健檢只看得到程式碼、看不到你的資料庫，所以有兩種可能："
+                               f"一是你在 Supabase 後台手動開過了（那資料是安全的，只是程式碼沒記下來，換一個新的資料庫時會忘記開）；"
+                               f"二是真的沒開——那只要有人拿到你的 Supabase 網址和公開金鑰，就能直接讀、甚至改裡面的資料。"
+                               f"修復指令的第一步會先幫你確認是哪一種。"),
             advanced_explanation=(f"在 {len(sql_files)} 個 SQL 檔中找到 {len(created)} 張 public 表，"
                                   f"其中 {len(missing)} 張沒有 `ALTER TABLE … ENABLE ROW LEVEL SECURITY`。"
-                                  f"注意：這只看 migration 檔；若已在 Supabase 後台手動開啟，請以後台為準。"),
-            fix_prompt=("請幫我新增一個 migration 檔，替以下資料表開啟 RLS：\n"
+                                  f"只看 SQL 檔；後台手動開的鎖看不到，請以資料庫實際狀態為準。"),
+            fix_prompt=("健檢說以下資料表「在程式裡看不到上鎖」，請先確認實際狀態，再決定要做什麼：\n"
                         + "\n".join(f"- {t}" for t in missing) + "\n"
-                        "1. 要改：新增 `migrations/` 底下一個新的 SQL 檔，每張表一行 `ALTER TABLE public.<表名> ENABLE ROW LEVEL SECURITY;`。\n"
-                        "2. 先確認伺服器端是用 service role key 存取（那會略過 RLS，功能不受影響）；"
-                        "如果有前端直接用 anon key 讀寫某張表，先列給我看，那張表要另外寫 policy，不要直接鎖死。\n"
-                        "3. 不可以動到：既有的 migration 檔、資料本身。\n"
-                        "4. 驗證：在 Supabase 後台每張表都顯示 RLS enabled；用 anon key 查詢這些表拿不到資料。"),
+                        "1. 先確認：請我到 Supabase 的 SQL Editor（先確認右上角是正確的專案）執行下面這段，把結果貼給你：\n"
+                        "   select c.relname as 資料表, c.relrowsecurity as 已上鎖\n"
+                        "   from pg_class c join pg_namespace n on n.oid = c.relnamespace\n"
+                        f"   where n.nspname = 'public' and c.relname in ({names_sql}) order by 1;\n"
+                        "2. 已上鎖（true）的表：資料是安全的。新增一個 migration 把現況記下來"
+                        "（`ALTER TABLE IF EXISTS public.<表名> ENABLE ROW LEVEL SECURITY;`，可以重跑、不會改變任何東西），"
+                        "之後換新資料庫才不會忘記，健檢也不會再報。\n"
+                        "3. 沒上鎖（false）的表：先確認伺服器端是用 service role key 存取（那會略過 RLS，功能不受影響）；"
+                        "如果有前端直接用 anon key 讀寫某張表，先列給我看，那張表要另外寫 policy，不要直接鎖死。"
+                        "改資料庫之前先把完整 SQL 給我看，我確認了再執行。\n"
+                        "4. 不可以動到：既有的 migration 檔、資料本身。\n"
+                        "5. 驗證：再跑一次第 1 步的查詢，每張表都是 true；網站功能照常。"),
             rule_id="database.rls_disabled", file_path=first_file,
             fingerprint_key="rls",
             extra={"tables": missing},

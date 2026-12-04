@@ -18,13 +18,13 @@ const findings: Finding[] = ([
     fix_prompt: "在 app/api/chat/route.ts 第 6 行，OpenAI API key 被寫死在程式裡。\n請幫我：\n1. 改成從環境變數 OPENAI_API_KEY 讀取（process.env.OPENAI_API_KEY），沒有設定時丟出清楚的錯誤\n2. 在 .env.example 加上 OPENAI_API_KEY=（不要放值）\n3. 確認 .gitignore 有擋 .env\n不要改動這個檔案的其他邏輯。改完後告訴我要到 OpenAI 後台作廢舊金鑰、產生新的。",
   },
   {
-    category: "database", severity: "critical", source: "rule", fingerprint: "demo-rls-missing",
+    category: "database", severity: "high", source: "rule", fingerprint: "demo-rls-missing",
     title: "2 張資料表在程式裡看不到上鎖",
-    plain_explanation: "請先到 Supabase 後台確認——如果是在後台手動開的，程式裡看不到。todos 和 profiles 這兩張資料表在 SQL 檔裡沒有開 Row Level Security。只要有人拿到網站上公開的 Supabase 網址和金鑰，就能讀寫所有人的資料。",
-    advanced_explanation: "在 `supabase/migrations/20260301_init.sql` 建立了 `todos`、`profiles`，但整個專案找不到對它們的 `enable row level security`。",
+    plain_explanation: "todos 和 profiles 在專案的 SQL 檔裡找不到「Row Level Security（列層級鎖）」。健檢只看得到程式碼、看不到你的資料庫，所以有兩種可能：一是你在 Supabase 後台手動開過了（資料是安全的，只是程式碼沒記下來）；二是真的沒開——那只要有人拿到你的 Supabase 網址和公開金鑰，就能讀寫所有人的資料。修復指令的第一步會先幫你確認是哪一種。",
+    advanced_explanation: "在 `supabase/migrations/20260301_init.sql` 建立了 `todos`、`profiles`，但整個專案找不到對它們的 `enable row level security`。後台手動開的鎖看不到，請以資料庫實際狀態為準。",
     file_path: "supabase/migrations/20260301_init.sql", line: 3,
     masked_snippet: "create table public.todos (",
-    fix_prompt: "todos 和 profiles 兩張 Supabase 資料表沒有開 Row Level Security。\n請新增一個 migration：\n1. 兩張表都 ENABLE ROW LEVEL SECURITY\n2. 加上 policy：使用者只能讀寫 user_id = auth.uid() 的資料\n3. 不要修改既有的 migration 檔\n寫完後列出每條 policy 的白話說明，讓我確認權限是對的。",
+    fix_prompt: "健檢說 todos、profiles 兩張資料表「在程式裡看不到上鎖」，請先確認實際狀態，再決定要做什麼：\n1. 先確認：請我到 Supabase 的 SQL Editor（先確認右上角是正確的專案）執行下面這段，把結果貼給你：\n   select c.relname as 資料表, c.relrowsecurity as 已上鎖\n   from pg_class c join pg_namespace n on n.oid = c.relnamespace\n   where n.nspname = 'public' and c.relname in ('todos', 'profiles') order by 1;\n2. 已上鎖（true）的表：新增一個 migration 把現況記下來，之後換新資料庫才不會忘記。\n3. 沒上鎖（false）的表：新增 migration 開 RLS，並加上 policy：使用者只能讀寫 user_id = auth.uid() 的資料。改資料庫之前先把完整 SQL 給我看。\n4. 驗證：再跑一次第 1 步的查詢，每張表都是 true。",
   },
   {
     category: "auth", severity: "high", source: "ai", fingerprint: "demo-auth-admin-api",
@@ -64,9 +64,9 @@ const findings: Finding[] = ([
 
 export const demoReport: Report = {
   project: "demo-user/todo-app",
-  score: 52,  // 有緊急問題時總分最高 59（跟報告頁底下寫的公式一致）
-  category_scores: { secrets: 40, database: 50, auth: 70, duplication: 80, drift: null, hygiene: 85 },
-  summary: { critical: 2, high: 1, medium: 2, low: 1 },
+  score: 59,  // 各類平均 71，有緊急問題時總分最高 59（跟報告頁底下寫的公式一致）
+  category_scores: { secrets: 40, database: 80, auth: 70, duplication: 80, drift: null, hygiene: 85 },
+  summary: { critical: 1, high: 2, medium: 2, low: 1 },
   coverage: {
     auth: { status: "done", note: "" },
     duplication: { status: "done", note: "" },
