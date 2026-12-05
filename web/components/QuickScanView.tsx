@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { copy } from "@/lib/copy";
 import { type QuickRow, quickToReport } from "@/lib/quick";
@@ -10,7 +9,6 @@ import { ReportView } from "./ReportView";
 /** 秒檢結果：沒登入也看得到，所以用輪詢（Realtime 需要登入）。 */
 export function QuickScanView({ id }: { id: string }) {
   const q = copy.quick;
-  const router = useRouter();
   const supabase = useRef(createClient()).current;
   const [row, setRow] = useState<QuickRow | null | undefined>(undefined);
 
@@ -27,12 +25,6 @@ export function QuickScanView({ id }: { id: string }) {
     return () => { stop = true; };
   }, [id, supabase]);
 
-  async function rescan() {
-    if (!row) return;
-    const { data } = await supabase.rpc("request_quick_scan", { repo: row.full_name });
-    if (data) router.push(`/quick/${data}`);
-  }
-
   if (row === undefined) return <p className="text-muted">…</p>;
   if (row === null)
     return (
@@ -46,7 +38,10 @@ export function QuickScanView({ id }: { id: string }) {
       <section className="flex flex-col gap-3">
         <h1 className="text-2xl font-bold text-critical">{q.failedTitle}</h1>
         <p>{row.error}</p>
-        <Link href="/" className="text-primary">{q.tryAnother}</Link>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link href="/login" className="rounded-md bg-primary px-4 py-2 font-semibold text-bg transition hover:brightness-110">{q.privateCta}</Link>
+          <Link href="/" className="text-primary">{q.tryAnother}</Link>
+        </div>
       </section>
     );
   if (row.status !== "done")
@@ -67,7 +62,7 @@ export function QuickScanView({ id }: { id: string }) {
         <p><span className="font-semibold text-primary">{q.badge}</span>　{q.upsell}</p>
         <Link href="/login" className="rounded-md bg-primary px-4 py-2 font-semibold text-bg transition hover:brightness-110">{q.upsellCta}</Link>
       </div>
-      <ReportView report={quickToReport(row)} previous={null} onRescan={rescan}
+      <ReportView report={quickToReport(row)} previous={null} quick
         receipt={{ mode: "quick", startedAt: null, finishedAt: row.finished_at, calls: [] }} />
     </>
   );

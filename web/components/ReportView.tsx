@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { batchFixPrompt, copy, scoreContext } from "@/lib/copy";
 import type { Previous } from "@/lib/improve";
 import type { Receipt } from "@/lib/receipt";
+import { CONTACT_URL } from "@/lib/legal";
 import type { Report } from "@/lib/types";
 import { BadgePanel } from "./BadgePanel";
 import { CopyButton } from "./CopyButton";
@@ -14,8 +15,9 @@ import { ScoreRing } from "./ScoreRing";
 
 const AI_CATS = new Set(["auth", "drift"]);
 
-export function ReportView({ report, previous, onRescan, expired = false, repoId, receipt }: {
-  report: Report; previous: Previous | null; onRescan: () => Promise<void>; expired?: boolean;
+export function ReportView({ report, previous, onRescan, expired = false, repoId, receipt, quick = false }: {
+  report: Report; previous: Previous | null; onRescan?: () => Promise<void>; expired?: boolean;
+  quick?: boolean;  // 免登入秒檢：沒有專案列表、沒有上一次可比，不顯示做不到的按鈕
   repoId?: string;  // 有給才顯示「健檢徽章」（範例報告不給）
   receipt?: Receipt;  // 這次健檢的資料處理紀錄
 }) {
@@ -37,6 +39,7 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
     }
   };
   async function rescan() {
+    if (!onRescan) return;
     setRescanning(true);
     await onRescan();
     setRescanning(false);
@@ -46,11 +49,16 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
   const context = scoreContext(report);
   const cost = report.cost;
   const covStatus = (k: string) => report.coverage[k]?.status;
+  // 沒有檢查到的類別（分數是 null 而且不是「不適用」）：分數旁邊要講出來，不然 100 分會被讀成「全部都沒問題」
+  const unchecked = Object.entries(copy.categories)
+    .filter(([k]) => report.category_scores[k] == null && ["skipped", "failed"].includes(covStatus(k) ?? ""))
+    .map(([, label]) => label);
+  const aiSkipped = [...AI_CATS].some((k) => covStatus(k) === "skipped");
 
   return (
     <section className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <Link href="/dashboard" className="text-muted hover:text-text">← {copy.report.back}</Link>
+        {quick ? <span /> : <Link href="/dashboard" className="text-muted hover:text-text">← {copy.report.back}</Link>}
         <div className="flex items-center gap-2">
           <div role="group" aria-label="報告模式" className="inline-flex rounded-full border border-border p-1">
             {[false, true].map((adv) => (
@@ -60,10 +68,12 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
               </button>
             ))}
           </div>
-          <button type="button" onClick={rescan} disabled={rescanning}
-            className="rounded-md border border-border px-3 py-1.5 text-muted hover:text-text disabled:opacity-50">
-            {copy.report.rescan}
-          </button>
+          {!quick && onRescan && (
+            <button type="button" onClick={rescan} disabled={rescanning}
+              className="rounded-md border border-border px-3 py-1.5 text-muted hover:text-text disabled:opacity-50">
+              {copy.report.rescan}
+            </button>
+          )}
         </div>
       </div>
 
@@ -71,11 +81,16 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
         <ScoreRing score={report.score} size={140} />
         <div className="min-w-0 flex-1">
           <div className="font-mono text-xs uppercase tracking-[0.14em] text-primary">{copy.report.score}</div>
-          <h1 className="break-all text-3xl font-bold">{report.project}</h1>
+          <h1 className="break-words text-3xl font-bold">
+            {report.project.split(/(?<=[/\-_.])/).map((part, i) => <span key={i}>{part}<wbr /></span>)}
+          </h1>
           <p className="mt-1 text-sm text-muted">
             {report.files_scanned} 個檔案{report.languages.length ? `・${report.languages.join("、")}` : ""}・緊急{" "}
             {report.summary.critical}・高 {report.summary.high}・中 {report.summary.medium}・低 {report.summary.low}
           </p>
+          {unchecked.length > 0 && (
+            <p className="mt-2 text-sm text-high">⚠ {copy.report.unchecked(unchecked.join("、"))}</p>
+          )}
         </div>
       </div>
 
@@ -99,11 +114,18 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
         })}
       </div>
 
+      {aiSkipped && (
+        <p className="-mt-4 text-xs text-muted">
+          {copy.report.needsAi}：{quick ? copy.report.aiQuick : copy.report.aiInvite}{" "}
+          <a href={CONTACT_URL} target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">{copy.report.aiAsk}</a>
+        </p>
+      )}
+
       {expired && (
         <p role="status" className="rounded-card border border-border bg-surface p-4 text-sm text-muted">{copy.report.expired}</p>
       )}
 
-      {!expired && <ImprovePanel report={report} previous={previous} />}
+      {!expired && <ImprovePanel report={report} previous={previous} quick={quick} />}
 
       {!expired && report.findings.length > 1 && (
         <div className={`flex flex-col gap-3 rounded-card border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between ${critical.length ? "border-critical/60" : "border-border"}`}>
@@ -118,7 +140,6 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
       )}
 
       <div className="flex flex-col gap-3">
-        {report.findings.length === 0 && !expired && <p className="text-muted">{copy.report.noFindings}</p>}
         {report.findings.map((f, i) => (
           <FindingCard key={f.fingerprint + i} f={f} advanced={advanced} open={i === 0} context={context} />
         ))}
