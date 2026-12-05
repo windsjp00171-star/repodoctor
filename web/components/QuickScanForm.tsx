@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { copy } from "@/lib/copy";
@@ -19,6 +20,20 @@ export function QuickScanForm({ label, hero = false }: { label?: string; hero?: 
     if (!name) return setError(q.invalid);
     setBusy(true);
     setError(null);
+    // 先問 GitHub 這個 repo 是不是公開的：私人或打錯的話當場就講，不要讓人排隊半分鐘才知道，也不浪費每天的名額。
+    // 只有明確的 404 才擋；GitHub 限流、網路不通時照常送出，交給健檢主機判斷。
+    try {
+      const gh = await fetch(`https://api.github.com/repos/${name}`, {
+        headers: { Accept: "application/vnd.github+json" },
+        signal: AbortSignal.timeout(4000),   // GitHub 慢的時候不可以讓按鈕卡住
+      });
+      if (gh.status === 404) {
+        setBusy(false);
+        return setError(q.notPublic);
+      }
+    } catch {
+      /* 連不到 GitHub 或逾時：照常送出 */
+    }
     const { data, error } = await createClient().rpc("request_quick_scan", { repo: name });
     if (error || !data) {
       setBusy(false);
@@ -39,7 +54,12 @@ export function QuickScanForm({ label, hero = false }: { label?: string; hero?: 
           {busy ? q.sending : q.button}
         </button>
       </div>
-      {error ? <p role="alert" className="text-sm text-critical">{error}</p> : <p className="text-xs text-muted">{q.note}</p>}
+      {error ? (
+        <p role="alert" className="text-sm text-critical">
+          {error}
+          {error === q.notPublic && <> <Link href="/login" className="font-semibold text-primary underline-offset-4 hover:underline">{q.privateCta} →</Link></>}
+        </p>
+      ) : <p className="text-xs text-muted">{q.note}</p>}
     </form>
   );
 }

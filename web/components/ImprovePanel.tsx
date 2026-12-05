@@ -7,7 +7,7 @@ import { CopyButton } from "./CopyButton";
 const SEV_ICON: Record<string, string> = { critical: "▲", high: "●", medium: "◆", low: "○" };
 
 /** 報告頁上方：上次以來的進步 ＋ 接下來怎麼做 ＋ 改善方向。 */
-export function ImprovePanel({ report, previous }: { report: Report; previous: Previous | null }) {
+export function ImprovePanel({ report, previous, quick = false }: { report: Report; previous: Previous | null; quick?: boolean }) {
   const im = copy.improve;
   const p = previous ? compare(previous, report) : null;
   const s = report.summary;
@@ -19,7 +19,7 @@ export function ImprovePanel({ report, previous }: { report: Report; previous: P
       <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-5">
         <h2 className="font-bold">{im.progressTitle}</h2>
         {!p ? (
-          <p className="text-sm text-muted">{im.progressNone}</p>
+          <p className="text-sm text-muted">{quick ? im.progressQuick : im.progressNone}</p>
         ) : (
           <>
             <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -56,7 +56,7 @@ export function ImprovePanel({ report, previous }: { report: Report; previous: P
         <h2 className="font-bold">{im.nextTitle}</h2>
         <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm leading-relaxed">
           <li>{next}</li>
-          {report.findings.length > 0 && <li>{im.nextRescan}</li>}
+          {report.findings.length > 0 && <li>{quick ? im.nextQuick : im.nextRescan}</li>}
           {cats.length > 0 && <li>{im.directionSub}</li>}
         </ol>
       </section>
