@@ -62,7 +62,7 @@ def test_env_file_deleted_but_still_in_history(tmp_path):
 
 def test_env_example_blank_values_do_not_swallow_next_line():
     # 曾經的 bug：`LINE_SECRET=` 後面是換行，正規表示式把下一行的網址當成值
-    text = "LINE_CHANNEL_SECRET=\nLINE_REDIRECT_URI=https://my-church.onrender.com/auth/callback2\n"
+    text = "LINE_CHANNEL_SECRET=\nLINE_REDIRECT_URI=https://my-app.onrender.com/auth/callback2\n"
     assert detect(text, allow_unquoted=True) == []
 
 
