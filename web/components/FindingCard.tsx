@@ -1,5 +1,5 @@
 "use client";
-import { copy, withScore } from "@/lib/copy";
+import { copy, termsFor, withScore } from "@/lib/copy";
 import type { Finding } from "@/lib/types";
 import { CopyButton } from "./CopyButton";
 
@@ -28,6 +28,8 @@ function Inline({ text }: { text: string }) {
 }
 
 export function FindingCard({ f, advanced, open, context }: { f: Finding; advanced: boolean; open?: boolean; context?: string }) {
+  const lesson = copy.learn.categories[f.category];
+  const terms = termsFor(`${f.title} ${f.plain_explanation} ${f.advanced_explanation}`);
   const loc = f.file_path ? `${f.file_path}${f.line ? `：第 ${f.line} 行` : ""}` : null;
   return (
     <details open={open}
@@ -49,6 +51,30 @@ export function FindingCard({ f, advanced, open, context }: { f: Finding; advanc
             {loc && <p className="font-mono text-xs">{loc}</p>}
             {f.masked_snippet && <pre className="overflow-x-auto rounded-md border border-border bg-bg p-2 font-mono text-xs text-text">{f.masked_snippet}</pre>}
           </div>
+        )}
+        {(lesson || terms.length > 0) && (
+          <details open className="rounded-md border border-border bg-bg p-3 text-sm">
+            <summary className="cursor-pointer font-semibold">{copy.learn.heading}</summary>
+            <div className="mt-2 flex flex-col gap-3 leading-relaxed">
+              <p className="text-muted">{copy.learn.lead}</p>
+              {terms.length > 0 && (
+                <div>
+                  <p className="font-semibold">{copy.learn.terms}</p>
+                  <dl className="mt-1 flex flex-col gap-1">
+                    {terms.map((g) => (
+                      <div key={g.term}><dt className="inline font-mono text-primary">{g.term}</dt><dd className="inline">：{g.meaning}</dd></div>
+                    ))}
+                  </dl>
+                </div>
+              )}
+              {lesson && (
+                <>
+                  <div><p className="font-semibold">{copy.learn.risk}</p><p>{lesson.risk}</p></div>
+                  <div><p className="font-semibold">{copy.learn.cause}</p><p>{lesson.cause}</p></div>
+                </>
+              )}
+            </div>
+          </details>
         )}
         <div className="rounded-md border border-border bg-bg">
           <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs text-muted">

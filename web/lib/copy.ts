@@ -238,6 +238,71 @@ export const copy = {
     ],
     back: "← 回首頁",
   },
+  // 每個問題底下的「白話小教室」：不只說錯在哪，也講這個詞是什麼、會出什麼事、為什麼會發生。
+  // 目的是減少「認知債務」—— 程式是 AI 寫的、自己卻不知道它在做什麼。
+  // shortcut: findings 表沒有存 rule_id，所以風險照「類別」寫、名詞照文字比對；要逐條規則講再加欄位。
+  learn: {
+    heading: "白話小教室",
+    lead: "修之前先看懂它：知道為什麼危險，下次就不會再犯。",
+    terms: "名詞解釋",
+    risk: "放著不修，可能會發生什麼事",
+    cause: "為什麼會發生",
+    categories: {
+      secrets: {
+        risk: "別人拿你的金鑰，用你的名義呼叫 AI 或雲端服務，帳單算你的；也可能讀走、改掉或刪光你的資料。GitHub 上有機器人一直在掃公開的專案，金鑰推上去之後，幾分鐘內就可能被撿走。",
+        cause: "為了先讓程式跑起來，把金鑰直接寫進程式；或一個 git add . 把 .env 一起收進去。AI 產生的範例程式也常把金鑰寫死在裡面。刪掉檔案不夠，git 的舊版本裡還找得到。",
+      },
+      database: {
+        risk: "拿到你網站的人，可以不經過你的畫面，直接查你的資料庫：看到其他使用者的姓名、email、訂單，甚至改掉或刪光。畫面上一切正常，所以通常要等出事才發現。",
+        cause: "前端用的那把 anon key 本來就是公開的，資料安不安全全靠 RLS 把關。用 SQL 建資料表時 RLS 預設是關的；開了卻沒寫規則，或把萬能的 service role key 放到前端，鎖就等於沒用。",
+      },
+      auth: {
+        risk: "沒登入、或不是管理員的人，直接打網址或呼叫 API，就能進後台、看到或修改別人的資料。",
+        cause: "只是在畫面上把按鈕藏起來，伺服器那邊卻沒有檢查；或新增頁面時忘了套上登入檢查。藏起按鈕不等於上鎖。",
+      },
+      duplication: {
+        risk: "同一件事有好幾份寫法：修好了一份，另一份還是壞的。登入檢查有好幾份時，最鬆的那一份就是整個系統的破口。這就是技術債務，越晚處理越貴。",
+        cause: "每次請 AI 加功能，它不一定知道專案裡已經有現成的寫法，就再寫一份新的。",
+      },
+      drift: {
+        risk: "你在 CLAUDE.md 定的規則（例如「金鑰不可以放前端」），程式其實沒照做。你以為有保護，其實沒有。",
+        cause: "規則是後來才加的，舊程式沒跟著改；或 AI 這一次沒讀到那條規則。",
+      },
+      hygiene: {
+        risk: "不會馬上出事，但之後會越來越難改：過幾個月你自己或接手的人看不懂，AI 改錯檔案，或哪天不小心把金鑰推上去。",
+        cause: "專案長得很快，整理的事總是排在後面。這也是技術債務：現在省下的時間，之後要連本帶利還。",
+      },
+    } as Record<string, { risk: string; cause: string }>,
+    // match：說明文字裡出現其中一個（不分大小寫）就解釋這個詞
+    glossary: [
+      { term: "金鑰（API key / secret）", match: ["金鑰", "api key", "secret", "token"],
+        meaning: "服務用來認出「這是你」的一串密碼，就像信用卡號加密碼。誰拿到，誰就能用你的身分做事、花你的錢。" },
+      { term: ".env", match: [".env"],
+        meaning: "專門放金鑰的設定檔。只能留在你的電腦或部署平台的設定裡，不能進 git。" },
+      { term: ".gitignore", match: [".gitignore"],
+        meaning: "告訴 git「這些檔案不要收進來」的清單。.env、暫存檔、套件資料夾都應該寫在裡面。" },
+      { term: "git 歷史（commit）", match: ["commit", "歷史", "git log"],
+        meaning: "git 會記下專案的每一個版本。檔案現在刪掉了，舊版本裡還在，公開專案的話任何人都翻得到。" },
+      { term: "RLS（Row Level Security，列層級安全）", match: ["rls", "row level security", "列層級"],
+        meaning: "資料表的門鎖：規定每個人只能看、只能改屬於自己的那幾筆資料。沒開的話，等於門沒鎖。" },
+      { term: "service role key", match: ["service role", "service_role"],
+        meaning: "Supabase 的萬能鑰匙，會直接跳過 RLS，什麼資料都看得到、改得到。只能放在伺服器上。" },
+      { term: "NEXT_PUBLIC_", match: ["next_public_"],
+        meaning: "Next.js 的規則：名字開頭是 NEXT_PUBLIC_ 的變數會被打包進網頁，任何訪客都看得到。" },
+      { term: "前端", match: ["前端", "瀏覽器", "client bundle"],
+        meaning: "跑在使用者手機或電腦上的程式碼。任何人都能打開瀏覽器的開發者工具看到全部內容，所以不能放秘密。" },
+      { term: "migration（SQL 檔）", match: ["migration", "sql"],
+        meaning: "建立、修改資料表的指令檔，記錄你的資料庫長什麼樣、權限怎麼設。" },
+      { term: "Supabase client", match: ["supabase client", "db client", "資料庫連線", "建立 client", "createclient"],
+        meaning: "程式用來連線資料庫的那個物件。整個專案只該建立一次，其他地方都共用它。" },
+      { term: "登入檢查（middleware / decorator）", match: ["登入", "middleware", "decorator", "權限"],
+        meaning: "進門前先問「你是誰、能不能進」的那段程式。要放在伺服器上，而且整個專案只寫一份。" },
+      { term: "CLAUDE.md / AGENTS.md", match: ["claude.md", "agents.md"],
+        meaning: "寫給 AI 看的專案規則。AI 每次開工會先讀它，所以規則寫在這裡，比每次在對話裡交代更可靠。" },
+      { term: "README", match: ["readme"],
+        meaning: "專案的說明書：這個專案在做什麼、怎麼啟動。三個月後的你也需要它。" },
+    ] as { term: string; match: string[]; meaning: string }[],
+  },
   // 每一類問題對應到《Vibe Coding 實戰課》裡教怎麼修的單元（課程免費）
   course: {
     base: process.env.NEXT_PUBLIC_COURSE_URL || "https://windsjp00171-star.github.io/vibe-coding-course/",
@@ -400,3 +465,9 @@ export const batchFixPrompt = (
   "請先列出你打算的處理順序給我看；之後一個一個處理，每處理完一個先停下來讓我確認，再做下一個。\n" +
   "如果某一個你查了之後發現跟專案實際狀況不符（例如資料庫其實已經設定好了），直接告訴我，不要為了照指令硬改。\n\n" +
   items.map((f, i) => `── 第 ${i + 1} 個（${copy.severities[f.severity] ?? f.severity}）${f.title} ──\n${f.fix_prompt}`).join("\n\n");
+
+/** 這個問題要解釋哪些名詞：說明文字裡提到的才列，最多 3 個，免得比問題本身還長。 */
+export function termsFor(text: string) {
+  const t = text.toLowerCase();
+  return copy.learn.glossary.filter((g) => g.match.some((m) => t.includes(m))).slice(0, 3);
+}
