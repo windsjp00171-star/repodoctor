@@ -25,13 +25,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const gh = user?.identities?.find((i) => i.provider === "github");
   const githubId = (gh?.identity_data?.provider_id as string | undefined) ?? gh?.id ?? null;
 
-  const [{ data: installs }, { data: repoRows }] = await Promise.all([
+  const [{ data: installs }, full] = await Promise.all([
     // select("*")：migration 005 還沒跑時少一欄也不會讓整頁讀不到
     supabase.from("installations").select("*").order("created_at"),
     supabase.from("repos")
       .select("id, full_name, language, auto_scan, last_scan:scans!repos_last_scan_fk(id, status, score, summary, created_at, triggered_by, meta)")
       .order("full_name"),
   ]);
+  let repoRows: unknown[] | null = full.data;
+  if (full.error) {
+    // ★ 查詢失敗不可以當成「沒有 repo」：畫面會說「還沒有可以健檢的 repo」，而他的專案明明在。
+    // 退回不含自動健檢欄位的查詢（例如 migration 009 還沒生效），清單照樣出來，只是沒有自動健檢。
+    console.error("dashboard repos query failed, falling back:", full.error);
+    repoRows = (await supabase.from("repos")
+      .select("id, full_name, language, last_scan:scans!repos_last_scan_fk(id, status, score, summary, created_at)")
+      .order("full_name")).data;
+  }
   const repos = (repoRows ?? []) as unknown as Repo[];
   const pending = (installs ?? []).filter((i) => i.status === "pending");
   const rejected = (installs ?? []).filter((i) => i.status === "rejected");
