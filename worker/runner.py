@@ -339,7 +339,15 @@ def tick() -> bool:
     process_installations()
     claimed = supabase.rpc("claim_next_scan").execute().data
     for scan in claimed or []:
-        process_scan(scan)
+        try:
+            process_scan(scan)
+        except Exception:
+            # ★ claim 之後這筆已經是 running：任何沒接住的錯都要標成失敗，不然畫面會永遠卡在「掃描中」
+            log.exception("scan %s crashed", scan["id"])
+            try:
+                _fail(scan["id"], "健檢途中出了問題，我們會查原因，請稍後重新健檢")
+            except Exception:
+                log.exception("scan %s could not be marked failed", scan["id"])
     try:  # migration 007 還沒跑時不可以讓一般健檢停擺
         quick = process_quick_scans()
     except Exception:

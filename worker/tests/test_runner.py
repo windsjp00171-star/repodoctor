@@ -545,3 +545,20 @@ def test_auto_scans_do_not_use_up_the_users_daily_manual_quota(monkeypatch):
     assert ran == ["自動健檢只跑規則掃描"]                                # 自動的照跑
     runner.process_scan({"id": "s-manual", "repo_id": "repo-1", "user_id": "u", "triggered_by": "manual"})
     assert len(ran) == 1                                                 # 手動的被額度擋下
+
+
+def test_any_crash_during_a_scan_marks_it_failed_instead_of_stuck_running(monkeypatch):
+    # 實際發生過：欄位還沒加，_over_quota 丟 42703，那筆健檢永遠停在「掃描中」
+    failed = []
+    db = _DB(lambda t, op, a: ([], 0))
+    db.rpc = lambda name, *a: type("Q", (), {"execute": lambda self: type("R", (), {
+        "data": [{"id": "s1", "repo_id": "r", "user_id": "u"}] if name == "claim_next_scan" else []})()})()
+    monkeypatch.setattr(runner, "supabase", db)
+    for job in ("process_deletion_requests", "purge_expired", "purge_quick_scans", "sync_active_installations",
+                "queue_auto_scans", "process_installations", "process_quick_scans"):
+        if hasattr(runner, job):
+            monkeypatch.setattr(runner, job, lambda *a, **k: False)
+    monkeypatch.setattr(runner, "process_scan", lambda s: (_ for _ in ()).throw(RuntimeError("42703")))
+    monkeypatch.setattr(runner, "_fail", lambda sid, msg: failed.append((sid, msg)))
+    runner.tick()
+    assert failed and failed[0][0] == "s1"
