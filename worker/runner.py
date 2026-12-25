@@ -182,8 +182,21 @@ def process_scan(scan: dict):
     finally:
         shutil.rmtree(workdir, ignore_errors=True)   # 掃完立刻刪除程式碼（SPEC 隱私原則）
 
+    try:
+        _save_results(scan_id, scan["user_id"], repo["id"], report)
+    except Exception:
+        # 沒接住的話：這一筆永遠停在「掃描中」，而且整個 worker 結束、後面排隊的健檢也不跑（實際發生過：欄位還沒建）
+        log.exception("scan %s save failed", scan_id)
+        try:
+            supabase.table("findings").delete().eq("scan_id", scan_id).execute()   # 寫到一半的不要留著
+        except Exception:
+            log.exception("scan %s cleanup failed", scan_id)
+        _fail(scan_id, "健檢做完了，但結果存不進資料庫。我們會查原因，修好後請重新健檢")
+
+
+def _save_results(scan_id: str, user_id: str, repo_id: str, report: dict):
     rows = [{
-        "scan_id": scan_id, "user_id": scan["user_id"], **{k: f[k] for k in (
+        "scan_id": scan_id, "user_id": user_id, **{k: f[k] for k in (
             "category", "severity", "title", "plain_explanation", "advanced_explanation", "file_path", "line",
             "masked_snippet", "fix_prompt", "fingerprint", "source", "confidence", "rule_id")},
     } for f in report["findings"]]
@@ -196,7 +209,7 @@ def process_scan(scan: dict):
         "meta": {"project": report["project"], "files_scanned": report["files_scanned"], "languages": report["languages"]},
         "finished_at": _now(),
     }).eq("id", scan_id).execute()
-    supabase.table("repos").update({"last_scan_id": scan_id}).eq("id", repo["id"]).execute()
+    supabase.table("repos").update({"last_scan_id": scan_id}).eq("id", repo_id).execute()
 
 
 # ── 3. 保存期限與帳號刪除（隱私權政策的承諾，用程式保證） ──

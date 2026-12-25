@@ -409,3 +409,37 @@ def test_public_clone_never_sends_credentials(monkeypatch, tmp_path):
     joined = " ".join(seen["cmd"])
     assert "Authorization" not in joined and "credential.helper=" in joined
     assert seen["env"]["GIT_TERMINAL_PROMPT"] == "0"
+
+
+def test_process_scan_turns_save_error_into_failed_status(monkeypatch):
+    """結果寫不進資料庫時（例如欄位還沒建），健檢要變成「失敗」，不可以永遠停在「掃描中」。"""
+    calls = []
+
+    class Q:
+        def __init__(self, name): self.name, self.op, self.payload = name, None, None
+        def select(self, *a): self.op = "select"; return self
+        def single(self): return self
+        def insert(self, p): self.op, self.payload = "insert", p; return self
+        def update(self, p): self.op, self.payload = "update", p; return self
+        def delete(self): self.op = "delete"; return self
+        def eq(self, *a): return self
+        def execute(self):
+            calls.append((self.name, self.op, self.payload))
+            if self.name == "repos" and self.op == "select":
+                return type("R", (), {"data": {"id": "repo-1", "user_id": "u", "full_name": "me/app",
+                                               "installations": {"user_id": "u", "status": "active", "github_installation_id": 1}}})()
+            return type("R", (), {"data": []})()
+
+    monkeypatch.setattr(runner, "supabase", type("DB", (), {"table": lambda self, n: Q(n)})())
+    monkeypatch.setattr(runner, "_over_quota", lambda *a: False)
+    monkeypatch.setattr(runner, "_count_scans", lambda *a, **k: 0)
+    monkeypatch.setattr(runner, "ai_decision", lambda s: (False, None))
+    monkeypatch.setattr(github_app, "shallow_clone", lambda *a: None)
+    monkeypatch.setattr(runner, "run_scan", lambda *a, **k: {"findings": []})
+    monkeypatch.setattr(runner, "_save_results", lambda *a: (_ for _ in ()).throw(RuntimeError("PGRST204")))
+
+    runner.process_scan({"id": "scan-1", "repo_id": "repo-1", "user_id": "u"})   # 不可以丟出例外
+
+    assert ("findings", "delete", None) in calls
+    failed = [c for c in calls if c[0] == "scans" and c[1] == "update" and (c[2] or {}).get("status") == "failed"]
+    assert failed and "存不進資料庫" in failed[0][2]["error"]
