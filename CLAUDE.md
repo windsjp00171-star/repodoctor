@@ -80,6 +80,7 @@ pytest
 - 欄位對齊 SPEC 的 `scans` / `findings` 表，Phase 1 可以直接寫進資料庫。
 - 規則類問題的白話說明與修復指令用**固定中文模板**（`scanner/rules/` 裡），不花 AI 的錢。
 - `fingerprint` 不可以包含行號（改一行無關的程式，同一個問題的 fingerprint 不能變）。
+- 新增一條規則（新的 `rule_id`）時，要在 `web/lib/copy.ts` 的 `learn.rules` 補上它的名詞、風險、成因（報告的「白話小教室」）；`worker/tests/test_learn_copy.py` 在守。
 
 ### 調整規則：不要過擬合
 拿真實專案對答案是為了找出**一類**錯誤，不是讓那幾個專案拿高分。

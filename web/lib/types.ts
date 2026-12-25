@@ -15,6 +15,7 @@ export interface Finding {
   masked_snippet: string | null;
   source: "rule" | "ai";
   fingerprint: string;
+  rule_id?: string | null;   // 008 之前的舊資料沒有
 }
 
 export interface ScanRow {

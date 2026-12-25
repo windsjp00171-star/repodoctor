@@ -185,7 +185,7 @@ def process_scan(scan: dict):
     rows = [{
         "scan_id": scan_id, "user_id": scan["user_id"], **{k: f[k] for k in (
             "category", "severity", "title", "plain_explanation", "advanced_explanation", "file_path", "line",
-            "masked_snippet", "fix_prompt", "fingerprint", "source", "confidence")},
+            "masked_snippet", "fix_prompt", "fingerprint", "source", "confidence", "rule_id")},
     } for f in report["findings"]]
     for i in range(0, len(rows), 200):
         supabase.table("findings").insert(rows[i:i + 200]).execute()
@@ -252,7 +252,7 @@ def process_quick_scan(q: dict):
         shutil.rmtree(workdir, ignore_errors=True)   # 掃完立刻刪除程式碼
 
     keep = ("category", "severity", "title", "plain_explanation", "advanced_explanation", "file_path", "line",
-            "masked_snippet", "fix_prompt", "fingerprint", "source", "confidence")
+            "masked_snippet", "fix_prompt", "fingerprint", "source", "confidence", "rule_id")
     supabase.table("quick_scans").update({
         "status": "done", "score": report["score"], "category_scores": report["category_scores"],
         "summary": report["summary"], "coverage": report["coverage"],

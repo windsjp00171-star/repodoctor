@@ -275,33 +275,98 @@ export const copy = {
     } as Record<string, { risk: string; cause: string }>,
     // match：說明文字裡出現其中一個（不分大小寫）就解釋這個詞
     glossary: [
-      { term: "金鑰（API key / secret）", match: ["金鑰", "api key", "secret", "token"],
+      { key: "key", term: "金鑰（API key / secret）", match: ["金鑰", "api key", "secret", "token"],
         meaning: "服務用來認出「這是你」的一串密碼，就像信用卡號加密碼。誰拿到，誰就能用你的身分做事、花你的錢。" },
-      { term: ".env", match: [".env"],
+      { key: "env", term: ".env", match: [".env"],
         meaning: "專門放金鑰的設定檔。只能留在你的電腦或部署平台的設定裡，不能進 git。" },
-      { term: ".gitignore", match: [".gitignore"],
+      { key: "gitignore", term: ".gitignore", match: [".gitignore"],
         meaning: "告訴 git「這些檔案不要收進來」的清單。.env、暫存檔、套件資料夾都應該寫在裡面。" },
-      { term: "git 歷史（commit）", match: ["commit", "歷史", "git log"],
+      { key: "history", term: "git 歷史（commit）", match: ["commit", "歷史", "git log"],
         meaning: "git 會記下專案的每一個版本。檔案現在刪掉了，舊版本裡還在，公開專案的話任何人都翻得到。" },
-      { term: "RLS（Row Level Security，列層級安全）", match: ["rls", "row level security", "列層級"],
+      { key: "rls", term: "RLS（Row Level Security，列層級安全）", match: ["rls", "row level security", "列層級"],
         meaning: "資料表的門鎖：規定每個人只能看、只能改屬於自己的那幾筆資料。沒開的話，等於門沒鎖。" },
-      { term: "service role key", match: ["service role", "service_role"],
+      { key: "service_role", term: "service role key", match: ["service role", "service_role"],
         meaning: "Supabase 的萬能鑰匙，會直接跳過 RLS，什麼資料都看得到、改得到。只能放在伺服器上。" },
-      { term: "NEXT_PUBLIC_", match: ["next_public_"],
+      { key: "next_public", term: "NEXT_PUBLIC_", match: ["next_public_"],
         meaning: "Next.js 的規則：名字開頭是 NEXT_PUBLIC_ 的變數會被打包進網頁，任何訪客都看得到。" },
-      { term: "前端", match: ["前端", "瀏覽器", "client bundle"],
+      { key: "frontend", term: "前端", match: ["前端", "瀏覽器", "client bundle"],
         meaning: "跑在使用者手機或電腦上的程式碼。任何人都能打開瀏覽器的開發者工具看到全部內容，所以不能放秘密。" },
-      { term: "migration（SQL 檔）", match: ["migration", "sql"],
+      { key: "migration", term: "migration（SQL 檔）", match: ["migration", "sql"],
         meaning: "建立、修改資料表的指令檔，記錄你的資料庫長什麼樣、權限怎麼設。" },
-      { term: "Supabase client", match: ["supabase client", "db client", "資料庫連線", "建立 client", "createclient"],
+      { key: "db_client", term: "Supabase client", match: ["supabase client", "db client", "資料庫連線", "建立 client", "createclient"],
         meaning: "程式用來連線資料庫的那個物件。整個專案只該建立一次，其他地方都共用它。" },
-      { term: "登入檢查（middleware / decorator）", match: ["登入", "middleware", "decorator", "權限"],
+      { key: "guard", term: "登入檢查（middleware / decorator）", match: ["登入", "middleware", "decorator", "權限"],
         meaning: "進門前先問「你是誰、能不能進」的那段程式。要放在伺服器上，而且整個專案只寫一份。" },
-      { term: "CLAUDE.md / AGENTS.md", match: ["claude.md", "agents.md"],
+      { key: "claude_md", term: "CLAUDE.md / AGENTS.md", match: ["claude.md", "agents.md"],
         meaning: "寫給 AI 看的專案規則。AI 每次開工會先讀它，所以規則寫在這裡，比每次在對話裡交代更可靠。" },
-      { term: "README", match: ["readme"],
+      { key: "readme", term: "README", match: ["readme"],
         meaning: "專案的說明書：這個專案在做什麼、怎麼啟動。三個月後的你也需要它。" },
-    ] as { term: string; match: string[]; meaning: string }[],
+          { key: "anon_key", term: "anon key（公開金鑰）", match: ["anon key", "公開金鑰", "publishable"],
+        meaning: "Supabase 給前端用的那把鑰匙，本來就會被看到。它只能做 RLS 允許的事，所以安不安全要看 RLS。" },
+      { key: "large_file", term: "大型檔案", match: ["mb"],
+        meaning: "影片、壓縮檔、資料庫備份這類動輒幾十 MB 的檔案。git 會把每一個版本都留著，放進去就很難再拿出來。" },
+    ] as { key: string; term: string; match: string[]; meaning: string }[],
+    // 每一條規則自己的說明（rule_id 由 worker 寫進 findings）。舊資料沒有 rule_id，就退回上面照類別的說明。
+    // terms 寫 glossary 的 key，照這個順序列出來。
+    rules: {
+      "secrets.in_file": { terms: ["key", "env", "history"],
+        risk: "看得到這份程式的人（公開專案就是全世界）可以拿這把金鑰，用你的身分呼叫服務。AI 服務的金鑰常被拿去大量呼叫，一個晚上就能刷出幾萬元的帳單。",
+        cause: "為了先讓程式跑起來，把金鑰直接貼進程式碼；AI 產生的範例程式也常這樣寫。正確做法是放在 .env，程式從環境變數讀。" },
+      "secrets.env_tracked": { terms: ["env", "gitignore", "history"],
+        risk: ".env 裡通常放著所有金鑰，被收進 git 等於整包鑰匙跟著程式一起被上傳。推到 GitHub 之後，別人只要打開這個檔案就全部拿到了。",
+        cause: ".gitignore 沒有擋 .env，或是先 commit 了才補上 .gitignore（已經被追蹤的檔案，.gitignore 不會自動排除）。一個 git add . 就收進去了。" },
+      "secrets.in_history": { terms: ["history", "key", "env"],
+        risk: "檔案現在雖然不在了，git 的舊版本裡還找得到。公開專案的話任何人都能翻出來，所以裡面的金鑰要當成已經外洩。",
+        cause: "以前不小心 commit 過，後來才刪掉。刪檔案只會影響之後的版本，舊版本不會跟著消失；真正的解法是到各服務後台把舊金鑰作廢、換新的。" },
+      "database.next_public_secret": { terms: ["next_public", "service_role", "frontend"],
+        risk: "這把萬能鑰匙會被打包進網頁，任何訪客打開開發者工具就看得到。拿到的人可以跳過所有權限，讀、改、刪你資料庫裡的每一筆資料。",
+        cause: "前端讀不到環境變數時，常見的「解法」就是在名字前面加 NEXT_PUBLIC_，畫面就動了。但這等於把它公開出去，萬能鑰匙只能在伺服器端使用。" },
+      "database.service_role_frontend": { terms: ["service_role", "frontend", "rls"],
+        risk: "萬能鑰匙出現在會送到瀏覽器的檔案裡，訪客就拿得到。它會跳過 RLS，等於你所有的門鎖都形同虛設：別人可以看到、改掉或刪光全部的資料。",
+        cause: "用一般金鑰時被 RLS 擋住、讀不到資料，換成萬能鑰匙就「好了」。看起來修好了，其實是把鎖拆掉。" },
+      "database.no_schema": { terms: ["migration", "rls"],
+        risk: "健檢看不到你的資料表是怎麼建的，所以沒辦法確認有沒有上鎖。資料庫要是真的沒鎖，畫面上完全看不出來，要等資料被偷看或被改才會發現。",
+        cause: "資料表是在 Supabase 後台用點的建出來，沒有留下 SQL 檔。換一個新資料庫、或請別人接手時，也沒辦法照著重建。" },
+      "database.rls_disabled": { terms: ["rls", "anon_key", "migration"],
+        risk: "前端用的公開金鑰誰都拿得到。資料表沒上鎖的話，有人拿這把公開金鑰，就能繞過你的畫面直接讀寫所有人的資料；而你的網站看起來一切正常。",
+        cause: "用 SQL 建資料表時 RLS 預設是關的。也有可能你在 Supabase 後台開過了，只是程式碼沒記下來，所以修復指令第一步會先確認實際狀態。" },
+      "database.rls_turned_off": { terms: ["rls", "anon_key", "migration"],
+        risk: "鎖被明確關掉了，拿到公開金鑰的人就能讀寫這幾張表的所有資料。這跟「沒寫」不一樣：只要有人照這份 SQL 建資料庫，鎖就一定是關的。",
+        cause: "開發時被權限擋住、資料讀不出來，最快的辦法就是把鎖關掉，事後忘了開回來。AI 給的除錯建議也常這樣寫。" },
+      "duplication.db_client": { terms: ["db_client"],
+        risk: "連線設定散在好幾個地方：換金鑰、換資料庫時要記得每一處都改，漏改一處就會出現「有的頁面正常、有的壞掉」。各自寫的連線也可能有的用了萬能鑰匙、有的沒有。",
+        cause: "每次請 AI 加一個功能，它順手又建立一個新的連線，不知道專案裡已經有一份。" },
+      "duplication.guard": { terms: ["guard"],
+        risk: "登入檢查寫了好幾份，規則很容易越改越不一樣。最鬆的那一份就是整個系統的破口：其中一份忘了擋，那些頁面就變成沒登入也能進。",
+        cause: "每個檔案各自寫一份「檢查有沒有登入」，而不是共用同一份。新增頁面時 AI 也常照抄旁邊那一份，而不是去用共用的。" },
+      "hygiene.no_readme": { terms: ["readme"],
+        risk: "幾個月後你自己、接手的人、或新開一個 AI 對話，都不知道這個專案在做什麼、要怎麼啟動，只能從程式碼裡猜。猜錯就會改錯。",
+        cause: "專案一開始只有自己在用，覺得不需要說明書。" },
+      "hygiene.no_gitignore": { terms: ["gitignore", "env"],
+        risk: "git 會把資料夾裡所有東西都收進去：放金鑰的 .env、暫存檔、上百 MB 的套件資料夾。金鑰一推上 GitHub 就外洩了。",
+        cause: "專案是手動建立的，沒有用會自動產生 .gitignore 的工具。" },
+      "hygiene.env_not_ignored": { terms: ["env", "gitignore"],
+        risk: "現在可能還沒出事，但哪天你建了 .env 放金鑰，一個 git add . 它就會被推上 GitHub，裡面的金鑰全部外洩。",
+        cause: ".gitignore 是後來才加的、或從別的專案複製來的，剛好漏了 .env 這一行。" },
+      "hygiene.huge_file": { terms: ["large_file", "history"],
+        risk: "每次 clone 都要下載這個檔案，專案越來越慢；GitHub 單檔上限是 100 MB，超過就推不上去。而且就算之後刪掉，git 的舊版本裡還是會一直留著它。",
+        cause: "把測試用的影片、資料檔或備份順手放進專案資料夾，又被 git add . 一起收進去。" },
+      "hygiene.long_file": { terms: [],
+        risk: "檔案太長，AI 每次修改都要讀很多不相干的東西，越改越容易改錯別的地方；人也很難找到要改的那一段。這就是技術債務，越晚拆越痛。",
+        cause: "每次加功能都往同一個檔案裡塞，沒有拆成小檔案。" },
+      "hygiene.dead_file": { terms: [],
+        risk: "舊版或備份檔留在專案裡，你或 AI 以後可能改錯檔案：改了半天，網站跑的根本是另一份。",
+        cause: "改之前先複製一份備份（xxx_old、xxx_backup），但 git 本來就會保留每個版本，這些備份用不到。" },
+      "ai.auth": { terms: ["guard", "frontend"],
+        risk: "沒登入、或不是管理員的人，直接打網址或呼叫 API，就能進後台、看到或修改別人的資料。",
+        cause: "只在畫面上把按鈕藏起來，伺服器那邊卻沒有檢查；或新增頁面時忘了套上登入檢查。藏起按鈕不等於上鎖。" },
+      "ai.duplication": { terms: [],
+        risk: "同一件事有好幾份寫法：修好了一份，另一份還是壞的，而且你不知道還有另一份。這就是技術債務，越晚處理越貴。",
+        cause: "每次請 AI 加功能，它不一定知道專案裡已經有現成的寫法，就再寫一份新的。" },
+      "ai.drift": { terms: ["claude_md"],
+        risk: "你在 CLAUDE.md 定的規則（例如「金鑰不可以放前端」），程式其實沒照做。你以為有保護，其實沒有。",
+        cause: "規則是後來才加的，舊程式沒跟著改；或 AI 這一次沒讀到那條規則。" },
+    } as Record<string, { terms: string[]; risk: string; cause: string }>,
   },
   // 每一類問題對應到《Vibe Coding 實戰課》裡教怎麼修的單元（課程免費）
   course: {
@@ -465,6 +530,17 @@ export const batchFixPrompt = (
   "請先列出你打算的處理順序給我看；之後一個一個處理，每處理完一個先停下來讓我確認，再做下一個。\n" +
   "如果某一個你查了之後發現跟專案實際狀況不符（例如資料庫其實已經設定好了），直接告訴我，不要為了照指令硬改。\n\n" +
   items.map((f, i) => `── 第 ${i + 1} 個（${copy.severities[f.severity] ?? f.severity}）${f.title} ──\n${f.fix_prompt}`).join("\n\n");
+
+/** 這個問題的白話小教室：有 rule_id 用那條規則自己的說明，沒有（舊資料）就照類別、名詞靠文字比對。 */
+export function lessonFor(f: { rule_id?: string | null; category: string; title: string; plain_explanation: string; advanced_explanation: string }) {
+  const rule = f.rule_id ? copy.learn.rules[f.rule_id] : undefined;
+  if (rule) {
+    const terms = rule.terms.map((k) => copy.learn.glossary.find((g) => g.key === k)).filter((g) => g !== undefined);
+    return { risk: rule.risk, cause: rule.cause, terms };
+  }
+  const cat = copy.learn.categories[f.category];
+  return { risk: cat?.risk, cause: cat?.cause, terms: termsFor(`${f.title} ${f.plain_explanation} ${f.advanced_explanation}`) };
+}
 
 /** 這個問題要解釋哪些名詞：說明文字裡提到的才列，最多 3 個，免得比問題本身還長。 */
 export function termsFor(text: string) {
