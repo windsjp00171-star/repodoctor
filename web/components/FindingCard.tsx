@@ -1,5 +1,5 @@
 "use client";
-import { copy, termsFor, withScore } from "@/lib/copy";
+import { copy, lessonFor, withScore } from "@/lib/copy";
 import type { Finding } from "@/lib/types";
 import { CopyButton } from "./CopyButton";
 
@@ -28,8 +28,8 @@ function Inline({ text }: { text: string }) {
 }
 
 export function FindingCard({ f, advanced, open, context }: { f: Finding; advanced: boolean; open?: boolean; context?: string }) {
-  const lesson = copy.learn.categories[f.category];
-  const terms = termsFor(`${f.title} ${f.plain_explanation} ${f.advanced_explanation}`);
+  const lesson = lessonFor(f);
+  const terms = lesson.terms;
   const loc = f.file_path ? `${f.file_path}${f.line ? `：第 ${f.line} 行` : ""}` : null;
   return (
     <details open={open}
@@ -52,7 +52,7 @@ export function FindingCard({ f, advanced, open, context }: { f: Finding; advanc
             {f.masked_snippet && <pre className="overflow-x-auto rounded-md border border-border bg-bg p-2 font-mono text-xs text-text">{f.masked_snippet}</pre>}
           </div>
         )}
-        {(lesson || terms.length > 0) && (
+        {(lesson.risk || terms.length > 0) && (
           <details open className="rounded-md border border-border bg-bg p-3 text-sm">
             <summary className="cursor-pointer font-semibold">{copy.learn.heading}</summary>
             <div className="mt-2 flex flex-col gap-3 leading-relaxed">
@@ -67,7 +67,7 @@ export function FindingCard({ f, advanced, open, context }: { f: Finding; advanc
                   </dl>
                 </div>
               )}
-              {lesson && (
+              {lesson.risk && (
                 <>
                   <div><p className="font-semibold">{copy.learn.risk}</p><p>{lesson.risk}</p></div>
                   <div><p className="font-semibold">{copy.learn.cause}</p><p>{lesson.cause}</p></div>
