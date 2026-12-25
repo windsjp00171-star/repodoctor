@@ -78,6 +78,12 @@ def list_repos(installation_id: int) -> list[dict]:
         page += 1
 
 
+def latest_commit(installation_id: int, full_name: str, branch: str | None) -> str:
+    """主分支最新的 commit sha（自動健檢用來判斷有沒有新 push）。"""
+    data = _req("GET", f"/repos/{full_name}/commits/{branch or 'HEAD'}", installation_token(installation_id))
+    return data["sha"]
+
+
 def shallow_clone(installation_id: int, full_name: str, dest: str):
     token = installation_token(installation_id)
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()

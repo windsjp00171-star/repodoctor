@@ -13,6 +13,19 @@ export function RepoList({ repos, aiEnabled }: { repos: Repo[]; aiEnabled: boole
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [autoOn, setAutoOn] = useState<Record<string, boolean>>(() => Object.fromEntries(repos.map((r) => [r.id, !!r.auto_scan])));
+
+  async function toggleAuto(repoId: string, on: boolean) {
+    setAutoOn((m) => ({ ...m, [repoId]: on }));
+    setError(null);
+    // RLS ＋欄位權限：只能改自己 repo 的 auto_scan 這一欄
+    const { error: err } = await createClient().from("repos").update({ auto_scan: on }).eq("id", repoId);
+    if (err) {
+      setAutoOn((m) => ({ ...m, [repoId]: !on }));   // 沒存到就退回去，不要讓畫面說謊
+      setError(copy.projects.autoFailed);
+    }
+  }
+
   async function start(repoId: string) {
     setBusy(repoId);
     setError(null);
@@ -34,6 +47,7 @@ export function RepoList({ repos, aiEnabled }: { repos: Repo[]; aiEnabled: boole
         {copy.ai.label}
         <span className="text-muted">— {aiEnabled ? copy.ai.hint : copy.ai.noKey}</span>
       </label>
+      <p className="text-xs text-muted">{copy.projects.autoHint}</p>
       {error && <p role="alert" className="rounded-card border border-critical px-4 py-3 text-sm text-critical">{error}</p>}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {repos.map((r) => {
@@ -50,7 +64,14 @@ export function RepoList({ repos, aiEnabled }: { repos: Repo[]; aiEnabled: boole
                   {last?.status === "done" && last.summary && last.summary.critical > 0 && (
                     <span className="ml-2 font-semibold text-critical">緊急 {last.summary.critical}</span>
                   )}
+                  {last?.triggered_by === "auto" && <span className="ml-2">（{copy.projects.autoTag}）</span>}
                 </div>
+                {last?.status === "done" && last.triggered_by === "auto" && (last.meta?.new_serious ?? 0) > 0 && (
+                  <Link href={`/scans/${last.id}`} role="alert"
+                    className="mt-1 block text-xs font-semibold text-critical underline-offset-4 hover:underline">
+                    ▲ {copy.projects.autoAlert(last.meta!.new_serious!)}
+                  </Link>
+                )}
                 <div className="mt-2 flex gap-2">
                   <button type="button" onClick={() => start(r.id)} disabled={busy !== null}
                     className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-bg transition hover:brightness-110 disabled:opacity-50">
@@ -62,6 +83,11 @@ export function RepoList({ repos, aiEnabled }: { repos: Repo[]; aiEnabled: boole
                     </Link>
                   )}
                 </div>
+                <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+                  <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--primary))]" checked={!!autoOn[r.id]}
+                    onChange={(e) => toggleAuto(r.id, e.target.checked)} />
+                  {copy.projects.auto}
+                </label>
               </div>
             </li>
           );

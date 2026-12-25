@@ -46,7 +46,9 @@ export interface Repo {
   id: string;
   full_name: string;
   language: string | null;
-  last_scan: Pick<ScanRow, "id" | "status" | "score" | "summary" | "created_at"> | null;
+  auto_scan?: boolean;   // 009 之前沒有
+  last_scan: (Pick<ScanRow, "id" | "status" | "score" | "summary" | "created_at">
+    & { triggered_by?: "manual" | "auto"; meta?: { new_serious?: number } | null }) | null;
 }
 
 /** 報告頁用的形狀：一筆 scans ＋ 它的 findings。 */

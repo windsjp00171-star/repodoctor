@@ -71,6 +71,7 @@ CODE_EXTS = {".py", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".mjs", ".c
 POLL_SECONDS = 3                    # 沒事做時多久問一次資料庫
 DAILY_SCANS_PER_USER = 10           # 測試期每人每天的健檢次數上限（擋濫用與 AI 成本）
 GLOBAL_SCANS_PER_DAY = 150          # 全站每天的健檢上限（保護 GitHub Actions 分鐘數；有人開很多帳號狂刷也擋得住）
+AUTO_SCAN_EVERY_HOURS = 24          # 自動健檢：同一個 repo 最多多久一次（有新 commit 才會跑）
 
 # ── AI 分析誰能用（還沒串金流，AI 的錢是站長出的）──
 # 名單放在環境變數 AI_ALLOWLIST（GitHub 帳號，逗號分隔）。沒設＝沒有人能在網站上用 AI；設成 * ＝所有人。

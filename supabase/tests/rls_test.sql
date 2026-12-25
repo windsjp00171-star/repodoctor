@@ -57,11 +57,26 @@ end $$;
 select pg_temp.expect_fail($$insert into public.repos (user_id, installation_id, github_repo_id, full_name) values ('00000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000b', 9, 'b/secret')$$, 'insert repo');
 select pg_temp.expect_fail($$insert into public.findings (scan_id, user_id, category, severity, title, plain_explanation, advanced_explanation, fix_prompt, fingerprint) select id, user_id, 'x','low','t','p','a','f','fp' from public.scans limit 1$$, 'insert finding');
 select pg_temp.expect_fail($$update public.profiles set plan = 'pro'$$, 'upgrade own plan');
+-- ✔ 可以開關自己 repo 的自動健檢（009）
+update public.repos set auto_scan = true where id = '20000000-0000-0000-0000-00000000000a';
+-- ✘ 但 repo 的其他欄位一樣改不到
+select pg_temp.expect_fail($$update public.repos set full_name = 'a/hacked' where id = '20000000-0000-0000-0000-00000000000a'$$, 'rename own repo');
+select pg_temp.expect_fail($$update public.repos set user_id = '00000000-0000-0000-0000-00000000000b' where id = '20000000-0000-0000-0000-00000000000a'$$, 'give repo away');
+-- ✘ 不能自己把健檢標成「自動」（只有 worker 能排自動健檢）
+select pg_temp.expect_fail($$insert into public.scans (repo_id, triggered_by) values ('20000000-0000-0000-0000-00000000000a', 'auto')$$, 'self-mark auto scan');
 -- ✘ 不能呼叫 worker 專用的 claim
 select pg_temp.expect_fail($$select * from public.claim_next_scan()$$, 'claim_next_scan');
 
 -- 以使用者 B 的身分：看不到 A 的健檢
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+-- ✘ B 改不到 A 的 repo 的自動健檢（RLS 濾掉，0 列被改）
+update public.repos set auto_scan = false where id = '20000000-0000-0000-0000-00000000000a';
+reset role;
+do $$ begin
+  if not (select auto_scan from public.repos where id = '20000000-0000-0000-0000-00000000000a') then
+    raise exception 'B must not be able to turn off A''s auto scan'; end if;
+end $$;
+set role authenticated;
 do $$ begin
   if (select count(*) from public.scans) <> 0 then raise exception 'B must not see A''s scans'; end if;
 end $$;

@@ -436,10 +436,112 @@ def test_process_scan_turns_save_error_into_failed_status(monkeypatch):
     monkeypatch.setattr(runner, "ai_decision", lambda s: (False, None))
     monkeypatch.setattr(github_app, "shallow_clone", lambda *a: None)
     monkeypatch.setattr(runner, "run_scan", lambda *a, **k: {"findings": []})
-    monkeypatch.setattr(runner, "_save_results", lambda *a: (_ for _ in ()).throw(RuntimeError("PGRST204")))
+    monkeypatch.setattr(runner, "_save_results", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("PGRST204")))
 
     runner.process_scan({"id": "scan-1", "repo_id": "repo-1", "user_id": "u"})   # 不可以丟出例外
 
     assert ("findings", "delete", None) in calls
     failed = [c for c in calls if c[0] == "scans" and c[1] == "update" and (c[2] or {}).get("status") == "failed"]
     assert failed and "存不進資料庫" in failed[0][2]["error"]
+
+
+# ── 自動健檢 ──
+
+class _Q:
+    """可串接的假查詢：記下每一次 execute，回傳 db.answer(表, 動作) 給的資料。"""
+    def __init__(self, db, name):
+        self.db, self.name, self.op, self.payload, self.args = db, name, "select", None, []
+
+    def __getattr__(self, attr):          # select / eq / in_ / or_ / gte / neq …全部照單全收
+        def chain(*a, **k):
+            self.args.append((attr, a))
+            return self
+        return chain
+
+    def insert(self, p):
+        self.op, self.payload = "insert", p
+        return self
+
+    def execute(self):
+        self.db.calls.append((self.name, self.op, self.payload, self.args))
+        data, count = self.db.answer(self.name, self.op, self.args)
+        return type("R", (), {"data": data, "count": count})()
+
+
+class _DB:
+    def __init__(self, answer):
+        self.calls, self.answer = [], answer
+
+    def table(self, name):
+        return _Q(self, name)
+
+
+def _repo(**kw):
+    return {"id": "repo-1", "user_id": "u", "full_name": "me/app", "default_branch": "main",
+            "installations": {"github_installation_id": 7, "status": "active"},
+            "last_scan": {"commit_sha": "old"}, **kw}
+
+
+def _auto(monkeypatch, repos, busy=0, sha="new"):
+    db = _DB(lambda t, op, a: (repos, None) if t == "repos" else ([], busy))
+    monkeypatch.setattr(runner, "supabase", db)
+    monkeypatch.setattr(github_app, "latest_commit", lambda *a: sha)
+    runner.queue_auto_scans()
+    return [c[2] for c in db.calls if c[0] == "scans" and c[1] == "insert"]
+
+
+def test_auto_scan_queued_when_there_is_a_new_commit(monkeypatch):
+    ins = _auto(monkeypatch, [_repo()])
+    assert ins == [{"repo_id": "repo-1", "user_id": "u", "use_ai": False, "triggered_by": "auto"}]
+
+
+def test_auto_scan_skipped_without_new_commit(monkeypatch):
+    assert _auto(monkeypatch, [_repo()], sha="old") == []
+
+
+def test_auto_scan_skipped_when_recently_scanned_or_already_queued(monkeypatch):
+    assert _auto(monkeypatch, [_repo()], busy=1) == []
+
+
+def test_auto_scan_skipped_for_unverified_installation(monkeypatch):
+    assert _auto(monkeypatch, [_repo(installations={"github_installation_id": 7, "status": "pending"})]) == []
+
+
+def test_one_broken_repo_does_not_stop_auto_scans_of_others(monkeypatch):
+    def latest(inst, full_name, branch):
+        if full_name == "me/broken":
+            raise github_app.GitHubError("404")
+        return "new"
+    db = _DB(lambda t, op, a: ([_repo(id="r-bad", full_name="me/broken"), _repo(id="r-ok")], None) if t == "repos" else ([], 0))
+    monkeypatch.setattr(runner, "supabase", db)
+    monkeypatch.setattr(github_app, "latest_commit", latest)
+    runner.queue_auto_scans()
+    assert [c[2]["repo_id"] for c in db.calls if c[1] == "insert"] == ["r-ok"]
+
+
+def test_new_serious_counts_only_problems_the_previous_scan_did_not_have(monkeypatch):
+    db = _DB(lambda t, op, a: ([{"fingerprint": "a"}], None))
+    monkeypatch.setattr(runner, "supabase", db)
+    report = {"findings": [{"fingerprint": "a", "severity": "critical"}, {"fingerprint": "b", "severity": "high"},
+                           {"fingerprint": "c", "severity": "low"}]}
+    assert runner._new_serious(report, "prev") == 1      # a 上次就有、c 只是低
+    assert runner._new_serious(report, None) == 2        # 第一次健檢：緊急／高全部算新的
+
+
+def test_auto_scans_do_not_use_up_the_users_daily_manual_quota(monkeypatch):
+    repo = {"id": "repo-1", "user_id": "u", "full_name": "me/app", "last_scan_id": None,
+            "installations": {"user_id": "u", "status": "active", "github_installation_id": 1}}
+    db = _DB(lambda t, op, a: (repo, None) if t == "repos" else ([], 0))
+    monkeypatch.setattr(runner, "supabase", db)
+    monkeypatch.setattr(runner, "_over_quota", lambda *a: True)          # 手動次數已用完
+    monkeypatch.setattr(runner, "_count_scans", lambda *a, **k: 0)
+    monkeypatch.setattr(runner, "ai_decision", lambda s: (False, None))
+    monkeypatch.setattr(github_app, "shallow_clone", lambda *a: None)
+    ran = []
+    monkeypatch.setattr(runner, "run_scan", lambda *a, **k: ran.append(k["ai_off_note"]) or {"findings": []})
+    monkeypatch.setattr(runner, "_save_results", lambda *a, **k: None)
+
+    runner.process_scan({"id": "s-auto", "repo_id": "repo-1", "user_id": "u", "triggered_by": "auto"})
+    assert ran == ["自動健檢只跑規則掃描"]                                # 自動的照跑
+    runner.process_scan({"id": "s-manual", "repo_id": "repo-1", "user_id": "u", "triggered_by": "manual"})
+    assert len(ran) == 1                                                 # 手動的被額度擋下
