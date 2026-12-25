@@ -5,11 +5,6 @@ cd "$(dirname "$0")/.."
 DB=rd_rls_test
 psql -qX -d postgres -c "drop database if exists $DB" -c "create database $DB"
 psql -qX -v ON_ERROR_STOP=1 -d $DB -f tests/supabase_stub.sql
-psql -qX -v ON_ERROR_STOP=1 -d $DB -f migrations/001_init.sql
-psql -qX -v ON_ERROR_STOP=1 -d $DB -f migrations/002_kick_worker.sql
-psql -qX -v ON_ERROR_STOP=1 -d $DB -f migrations/003_retention_and_account_deletion.sql
-psql -qX -v ON_ERROR_STOP=1 -d $DB -f migrations/004_repo_sync.sql
-psql -qX -v ON_ERROR_STOP=1 -d $DB -f migrations/005_repo_sync_status.sql
-psql -qX -v ON_ERROR_STOP=1 -d $DB -f migrations/006_badges.sql
-psql -qX -v ON_ERROR_STOP=1 -d $DB -f migrations/007_quick_scans.sql
+# 照檔名順序跑全部 migration（不要手寫清單：新增的 migration 忘了加進來，測試就等於沒驗到它）
+for f in migrations/*.sql; do psql -qX -v ON_ERROR_STOP=1 -d $DB -f "$f"; done
 psql -qX -v ON_ERROR_STOP=1 -d $DB -tA -f tests/rls_test.sql

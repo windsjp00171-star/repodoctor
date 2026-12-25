@@ -100,7 +100,8 @@ def _fail(scan_id: str, msg: str):
 def _over_quota(user_id: str, scan_id: str) -> bool:
     since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     n = supabase.table("scans").select("id", count="exact").eq("user_id", user_id) \
-        .in_("status", ["running", "done"]).gte("created_at", since).neq("id", scan_id).execute().count or 0
+        .in_("status", ["running", "done"]).gte("created_at", since).neq("id", scan_id) \
+        .eq("triggered_by", "manual").execute().count or 0   # 自動健檢另有上限（每個 repo 一天一次），不吃掉手動的次數
     return n >= config.DAILY_SCANS_PER_USER
 
 
@@ -149,7 +150,8 @@ def process_scan(scan: dict):
     # 再驗一次：repo、安裝、健檢三者是同一個人，而且安裝已驗證
     if not (repo["user_id"] == scan["user_id"] == inst["user_id"] and inst["status"] == "active"):
         return _fail(scan_id, "這個 repo 不屬於你，或 GitHub App 安裝還沒驗證")
-    if _over_quota(scan["user_id"], scan_id):
+    auto = scan.get("triggered_by") == "auto"
+    if not auto and _over_quota(scan["user_id"], scan_id):
         return _fail(scan_id, f"今天的健檢次數已用完（每天 {config.DAILY_SCANS_PER_USER} 次），明天再試")
     if _count_scans(1, scan_id) >= config.GLOBAL_SCANS_PER_DAY:
         return _fail(scan_id, "今天全站的健檢名額已滿，明天再試")
@@ -173,7 +175,8 @@ def process_scan(scan: dict):
         on_progress({"progress": 2, "stage": "從 GitHub 下載程式（唯讀）", "current_file": None, "found": 0})
         github_app.shallow_clone(inst["github_installation_id"], repo["full_name"], workdir + "/repo")
         report = run_scan(workdir + "/repo", use_ai=use_ai, on_progress=on_progress,
-                          project_name=repo["full_name"], ai_off_note=ai_off_note or "這次沒有勾選 AI 分析")
+                          project_name=repo["full_name"],
+                          ai_off_note=ai_off_note or ("自動健檢只跑規則掃描" if auto else "這次沒有勾選 AI 分析"))
     except github_app.GitHubError as e:
         return _fail(scan_id, str(e))
     except Exception:
@@ -183,7 +186,7 @@ def process_scan(scan: dict):
         shutil.rmtree(workdir, ignore_errors=True)   # 掃完立刻刪除程式碼（SPEC 隱私原則）
 
     try:
-        _save_results(scan_id, scan["user_id"], repo["id"], report)
+        _save_results(scan_id, scan["user_id"], repo["id"], report, prev_scan_id=repo.get("last_scan_id") if auto else None)
     except Exception:
         # 沒接住的話：這一筆永遠停在「掃描中」，而且整個 worker 結束、後面排隊的健檢也不跑（實際發生過：欄位還沒建）
         log.exception("scan %s save failed", scan_id)
@@ -194,7 +197,16 @@ def process_scan(scan: dict):
         _fail(scan_id, "健檢做完了，但結果存不進資料庫。我們會查原因，修好後請重新健檢")
 
 
-def _save_results(scan_id: str, user_id: str, repo_id: str, report: dict):
+def _new_serious(report: dict, prev_scan_id: str | None) -> int:
+    """這次有幾個緊急／高風險問題是上一次沒有的（自動健檢的站內提醒用）。"""
+    serious = {f["fingerprint"] for f in report["findings"] if f["severity"] in ("critical", "high")}
+    if not serious or not prev_scan_id:
+        return len(serious)
+    rows = supabase.table("findings").select("fingerprint").eq("scan_id", prev_scan_id).execute().data or []
+    return len(serious - {r["fingerprint"] for r in rows})
+
+
+def _save_results(scan_id: str, user_id: str, repo_id: str, report: dict, prev_scan_id: str | None = None):
     rows = [{
         "scan_id": scan_id, "user_id": user_id, **{k: f[k] for k in (
             "category", "severity", "title", "plain_explanation", "advanced_explanation", "file_path", "line",
@@ -206,7 +218,8 @@ def _save_results(scan_id: str, user_id: str, repo_id: str, report: dict):
         "status": "done", "progress": 100, "stage": "完成", "current_file": None, "found": len(rows),
         "score": report["score"], "category_scores": report["category_scores"], "summary": report["summary"],
         "coverage": report["coverage"], "token_usage": report["token_usage"], "commit_sha": report["commit_sha"],
-        "meta": {"project": report["project"], "files_scanned": report["files_scanned"], "languages": report["languages"]},
+        "meta": {"project": report["project"], "files_scanned": report["files_scanned"], "languages": report["languages"],
+                 **({"new_serious": _new_serious(report, prev_scan_id)} if prev_scan_id is not None else {})},
         "finished_at": _now(),
     }).eq("id", scan_id).execute()
     supabase.table("repos").update({"last_scan_id": scan_id}).eq("id", repo_id).execute()
@@ -290,10 +303,35 @@ def process_quick_scans() -> bool:
         did = True
 
 
+def queue_auto_scans():
+    """自動健檢：開了 auto_scan 的 repo，主分支有新 commit、而且 24 小時內沒自動健檢過，就排一次（只跑規則掃描）。
+    不接 GitHub 的 webhook：搭 worker 本來的排程（每 3 小時），不用多一個公開端點和一把金鑰。"""
+    repos = supabase.table("repos").select(
+        "id, user_id, full_name, default_branch, installations(github_installation_id, status), "
+        "last_scan:scans!repos_last_scan_fk(commit_sha)").eq("auto_scan", True).execute().data or []
+    since = (datetime.now(timezone.utc) - timedelta(hours=config.AUTO_SCAN_EVERY_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")  # 放進 or_ 篩選，不要有 +
+    for r in repos:
+        inst = r.get("installations") or {}
+        if inst.get("status") != "active":
+            continue
+        try:   # 一個 repo 出錯（例如 GitHub 抖一下、repo 被刪）不可以連累其他 repo
+            busy = supabase.table("scans").select("id", count="exact").eq("repo_id", r["id"]) \
+                .or_(f"status.in.(queued,running),and(triggered_by.eq.auto,created_at.gte.{since})").execute().count or 0
+            if busy:
+                continue
+            sha = github_app.latest_commit(inst["github_installation_id"], r["full_name"], r.get("default_branch"))
+            if sha == (r.get("last_scan") or {}).get("commit_sha"):
+                continue   # 沒有新的 push
+            supabase.table("scans").insert({"repo_id": r["id"], "user_id": r["user_id"], "use_ai": False,
+                                            "triggered_by": "auto"}).execute()
+        except Exception:
+            log.exception("auto scan check for repo %s failed", r["id"])
+
+
 def tick() -> bool:
     """處理一輪。回傳這一輪有沒有做事。"""
     # 這幾件附帶的事失敗（例如 migration 還沒跑、GitHub 抖一下）不可以連累健檢本身
-    for job in (process_deletion_requests, purge_expired, purge_quick_scans, sync_active_installations):
+    for job in (process_deletion_requests, purge_expired, purge_quick_scans, sync_active_installations, queue_auto_scans):
         try:
             job()
         except Exception:

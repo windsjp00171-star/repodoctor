@@ -447,6 +447,11 @@ export const copy = {
     never: "還沒健檢過",
     start: "開始健檢",
     view: "看報告",
+    auto: "自動健檢",
+    autoHint: "勾選「自動健檢」的專案：有新的 push 就自動健檢（最多每 24 小時一次、只跑規則掃描，push 後最多等 3 小時）",
+    autoFailed: "自動健檢的設定沒有存到，請重新整理後再試一次。",
+    autoAlert: (n: number) => `自動健檢發現 ${n} 個新的緊急／高風險問題`,
+    autoTag: "自動",
   },
   ai: {
     label: "加上 AI 分析（登入與權限、重複、規範落差）",

@@ -29,7 +29,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     // select("*")：migration 005 還沒跑時少一欄也不會讓整頁讀不到
     supabase.from("installations").select("*").order("created_at"),
     supabase.from("repos")
-      .select("id, full_name, language, last_scan:scans!repos_last_scan_fk(id, status, score, summary, created_at)")
+      .select("id, full_name, language, auto_scan, last_scan:scans!repos_last_scan_fk(id, status, score, summary, created_at, triggered_by, meta)")
       .order("full_name"),
   ]);
   const repos = (repoRows ?? []) as unknown as Repo[];
