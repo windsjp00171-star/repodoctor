@@ -60,8 +60,16 @@ select pg_temp.expect_denied($$update public.profiles set ai_trial_used_at=null$
 select pg_temp.expect_denied($$select public.mark_order_paid('T1',100,'E')$$,'mark');
 select pg_temp.expect_denied($$select public.claim_ai_credit('30000000-0000-0000-0000-0000000000e8',true)$$,'claim');
 select pg_temp.expect_denied($$select public.release_ai_credit('30000000-0000-0000-0000-0000000000e3')$$,'release');
+select pg_temp.expect_denied($$select * from public.ai_spend$$,'read spend');
+select pg_temp.expect_denied($$insert into public.ai_spend(free,twd) values(true,0)$$,'write spend');
+select pg_temp.expect_denied($$delete from public.ai_spend$$,'delete spend');
 reset role; set role anon;
 select pg_temp.expect_denied($$select * from public.orders$$,'anon');
+select pg_temp.expect_denied($$select * from public.ai_spend$$,'anon spend');
+reset role; set role service_role;
+insert into public.ai_spend(free,twd) values(true,20);
+update public.ai_spend set twd=3.5;
+select pg_temp.ok((select sum(twd) from public.ai_spend where free)=3.5,'worker records spend');
 reset role;
 delete from auth.users where id='00000000-0000-0000-0000-0000000000e1';
 select pg_temp.ok((select count(*) from public.orders where user_id is null)=2,'orders kept after account deletion');

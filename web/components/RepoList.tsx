@@ -16,7 +16,7 @@ const COLOR: Record<RepoState, string> = {
 // 需要處理的排前面，同一組照名稱
 const ORDER: RepoState[] = ["abnormal", "failed", "running", "watch", "partial", "normal", "never"];
 
-export function RepoList({ repos, history, aiEnabled }: { repos: Repo[]; history: Record<string, number[]>; aiEnabled: boolean }) {
+export function RepoList({ repos, history, aiEnabled, trial }: { repos: Repo[]; history: Record<string, number[]>; aiEnabled: boolean; trial: boolean }) {
   const p = copy.projects;
   const router = useRouter();
   const [ai, setAi] = useState(false);
@@ -58,7 +58,7 @@ export function RepoList({ repos, history, aiEnabled }: { repos: Repo[]; history
       <div className="mt-4 flex flex-col gap-1 rounded-card bg-bg/50 p-4 text-sm leading-relaxed">
         <label className={`flex items-start gap-3 ${aiEnabled ? "" : "text-muted"}`}>
           <input id="use-ai" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={ai} disabled={!aiEnabled} onChange={(e) => setAi(e.target.checked)} />
-          <span><span className="font-bold">{copy.ai.label}</span><span className="block text-muted">{aiEnabled ? copy.ai.hint : copy.ai.noKey}</span></span>
+          <span><span className="font-bold">{copy.ai.label}</span><span className="block text-muted">{!aiEnabled ? copy.ai.noKey : trial ? copy.ai.trial : copy.ai.hint}</span></span>
         </label>
         <a href="/#compare" className="self-start pl-8 text-primary underline underline-offset-4">{copy.compare.link}</a>
       </div>

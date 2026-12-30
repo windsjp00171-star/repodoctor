@@ -28,7 +28,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const gh = user?.identities?.find((i) => i.provider === "github");
   const githubId = (gh?.identity_data?.provider_id as string | undefined) ?? gh?.id ?? null;
 
-  const [{ data: installs }, full, { data: past }, { data: isAdmin }, { data: orderRows }] = await Promise.all([
+  const [{ data: installs }, full, { data: past }, { data: isAdmin }, { data: orderRows }, { data: profile }] = await Promise.all([
     // select("*")：migration 005 還沒跑時少一欄也不會讓整頁讀不到
     supabase.from("installations").select("*").order("created_at"),
     supabase.from("repos")
@@ -40,6 +40,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     supabase.rpc("is_admin"),   // 只決定要不要顯示連結，真正的限制在 middleware 與 RLS
     // 付費的次數；資料表還沒建（migration 011 還沒跑）時 data 是 null，整個付款區塊不顯示
     supabase.from("orders").select("trade_no, status, used_at, used_repo, recheck_used_at").order("created_at", { ascending: false }).limit(200),
+    // 免費試用還在不在：只用來顯示，真正的判斷在 worker 與 claim_ai_credit
+    supabase.from("profiles").select("ai_trial_used_at").maybeSingle(),
   ]);
   let repoRows: unknown[] | null = full.data;
   if (full.error) {
@@ -106,7 +108,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {orderStatus === "pending" && <AutoRefresh maxMs={120_000} />}
       {hasActive && orders && <BuyAi {...creditsLeft(orders)} orderStatus={orderStatus}
         repoNames={Object.fromEntries(repos.map((r) => [r.github_repo_id, r.full_name]))} />}
-      {hasActive && repos.length > 0 && <RepoList repos={repos} history={history} aiEnabled={process.env.NEXT_PUBLIC_AI_ENABLED === "true"} />}
+      {hasActive && repos.length > 0 && <RepoList repos={repos} history={history} aiEnabled={process.env.NEXT_PUBLIC_AI_ENABLED === "true"}
+        trial={!!profile && !profile.ai_trial_used_at} />}
       {hasActive && repos.length === 0 && <p className="text-muted">{d.noRepos}</p>}
       {hasActive && (
         <a href={installUrl(githubId)}

@@ -11,6 +11,16 @@ test("檢查單的步驟跟 worker 真的回報的進度一致", () => {
   assert.deepEqual([...new Set(emitted)].sort((a, b) => a - b), STEPS.map((s) => s.from).filter((n) => n > 0));
 });
 
+test("網站寫的每日次數跟 worker 的設定一致", () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const num = (k) => read("../../worker/config.py").match(new RegExp(`^${k} = (\\d+)`, "m"))[1];
+  const said = `每個帳號每天 ${num("DAILY_SCANS_PER_USER")} 次`, site = `全站每天共 ${num("GLOBAL_SCANS_PER_DAY")} 次`;
+  for (const [file, n] of [["../lib/copy.ts", 2], ["../lib/legal.ts", 1]]) {
+    assert.equal(read(file).split(said).length - 1, n, file);
+    assert.equal(read(file).split(site).length - 1, n, file);
+  }
+});
+
 test("每一步的狀態", () => {
   const at = (...a) => stepStates(...a).map((s) => s.state[0]).join("");
   assert.equal(at(0, false, true), "wwwww");
