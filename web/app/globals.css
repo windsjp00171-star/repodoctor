@@ -27,13 +27,14 @@ body { background-color: rgb(var(--bg)); color: rgb(var(--text)); }
 
 :focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 
-@keyframes scanline { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+@keyframes scanline { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @keyframes stamp { from { opacity: 0; scale: 1.7; filter: blur(3px); } 60% { opacity: 1; scale: 0.96; filter: none; } }
 .animate-scanline { animation: scanline var(--motion-scan) linear infinite; }
 .animate-stamp { animation: stamp var(--motion-stamp) cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 
 /* 尊重「減少動態效果」：動畫全部關掉（SPEC 底線規則） */
 @media (prefers-reduced-motion: reduce) {
-  .animate-scanline, .animate-stamp { animation: stamp var(--motion-stamp) cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .animate-scanline { display: none; }
+  .animate-stamp { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }

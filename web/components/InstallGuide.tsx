@@ -5,15 +5,15 @@ import { copy } from "@/lib/copy";
 export function InstallGuide({ installUrl }: { installUrl: string }) {
   const d = copy.dashboard;
   return (
-    <section className="flex flex-col gap-5 rounded-card border border-primary/50 bg-surface p-6">
+    <section className="sheet flex flex-col gap-6 px-4 py-6 sm:px-10 sm:py-9">
       <div>
-        <h2 className="text-xl font-bold">{d.installTitle}</h2>
+        <h2 className="font-serif text-2xl font-black sm:text-3xl">{d.installTitle}</h2>
         <p className="mt-1 text-muted">{d.installSub}</p>
       </div>
-      <ol className="grid gap-3 sm:grid-cols-3">
+      <ol className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
         {d.installSteps.map((step, i) => (
-          <li key={step.title} className="flex flex-col gap-1 rounded-card border border-border bg-bg p-4">
-            <span className="font-num text-2xl font-bold text-primary">{i + 1}</span>
+          <li key={step.title} className="flex flex-col gap-1 border-t-2 border-text pt-3">
+            <span className="font-serif text-2xl font-black text-primary">{i + 1}</span>
             <span className="font-semibold">{step.title}</span>
             <span className="text-sm text-muted">{step.body}</span>
           </li>

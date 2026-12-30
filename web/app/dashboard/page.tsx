@@ -4,6 +4,7 @@ import { DeleteMyData } from "@/components/DeleteMyData";
 import { InstallGuide } from "@/components/InstallGuide";
 import { RepoList } from "@/components/RepoList";
 import { copy } from "@/lib/copy";
+import { type HistoryScan, scoreHistory } from "@/lib/history";
 import { createClient } from "@/lib/supabase/server";
 import type { Repo } from "@/lib/types";
 
@@ -25,12 +26,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const gh = user?.identities?.find((i) => i.provider === "github");
   const githubId = (gh?.identity_data?.provider_id as string | undefined) ?? gh?.id ?? null;
 
-  const [{ data: installs }, full, { data: isAdmin }] = await Promise.all([
+  const [{ data: installs }, full, { data: past }, { data: isAdmin }] = await Promise.all([
     // select("*")：migration 005 還沒跑時少一欄也不會讓整頁讀不到
     supabase.from("installations").select("*").order("created_at"),
     supabase.from("repos")
-      .select("id, full_name, language, auto_scan, last_scan:scans!repos_last_scan_fk(id, status, score, summary, created_at, triggered_by, meta)")
+      .select("id, full_name, language, auto_scan, last_scan:scans!repos_last_scan_fk(id, status, score, summary, category_scores, coverage, created_at, triggered_by, meta)")
       .order("full_name"),
+    // 分數變化用；讀不到就只是不顯示變化，不影響清單（RLS：只查得到自己的）
+    supabase.from("scans").select("id, repo_id, score, category_scores, coverage, created_at")
+      .eq("status", "done").order("created_at", { ascending: false }).limit(200),
     supabase.rpc("is_admin"),   // 只決定要不要顯示連結，真正的限制在 middleware 與 RLS
   ]);
   let repoRows: unknown[] | null = full.data;
@@ -39,7 +43,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     // 退回不含自動健檢欄位的查詢（例如 migration 009 還沒生效），清單照樣出來，只是沒有自動健檢。
     console.error("dashboard repos query failed, falling back:", full.error);
     repoRows = (await supabase.from("repos")
-      .select("id, full_name, language, last_scan:scans!repos_last_scan_fk(id, status, score, summary, created_at)")
+      .select("id, full_name, language, last_scan:scans!repos_last_scan_fk(id, status, score, summary, category_scores, coverage, created_at)")
       .order("full_name")).data;
   }
   const repos = (repoRows ?? []) as unknown as Repo[];
@@ -50,14 +54,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const syncing = (installs ?? []).some((i) => i.status === "active" && i.sync_requested_at
     && Date.now() - new Date(i.sync_requested_at).getTime() < 600_000
     && (!i.repos_synced_at || new Date(i.repos_synced_at) < new Date(i.sync_requested_at)));
+  const history = Object.fromEntries(repos.map((r) => [r.id, scoreHistory(((past ?? []) as HistoryScan[]).filter((s) => s.repo_id === r.id))]));
   const d = copy.dashboard;
 
   return (
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-primary">{copy.brand}</div>
-          <h1 className="text-3xl font-bold">{d.title}</h1>
+          <h1 className="font-serif text-3xl font-black sm:text-5xl">{d.title}</h1>
         </div>
         <div className="flex items-center gap-4 text-sm">
           {isAdmin === true && <Link href="/admin" className="text-primary hover:underline">{copy.admin.nav}</Link>}
@@ -93,7 +97,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </p>
       ))}
 
-      {hasActive && <RepoList repos={repos} aiEnabled={process.env.NEXT_PUBLIC_AI_ENABLED === "true"} />}
+      {hasActive && repos.length > 0 && <RepoList repos={repos} history={history} aiEnabled={process.env.NEXT_PUBLIC_AI_ENABLED === "true"} />}
       {hasActive && repos.length === 0 && <p className="text-muted">{d.noRepos}</p>}
       {hasActive && (
         <a href={installUrl(githubId)}

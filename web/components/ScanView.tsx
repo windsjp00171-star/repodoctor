@@ -71,8 +71,8 @@ export function ScanView({ initial, repoName, initialFindings }: { initial: Scan
       receipt={{ mode: "app", startedAt: scan.started_at ?? null, finishedAt: scan.finished_at, calls: scan.token_usage?.calls ?? [] }} />;
   if (scan.status === "failed")
     return (
-      <section className="flex flex-col gap-3">
-        <h1 className="text-2xl font-bold text-critical">{copy.scanning.failed}</h1>
+      <section className="sheet flex flex-col gap-3 px-4 py-6 sm:px-10 sm:py-9">
+        <h1 className="font-serif text-3xl font-black text-critical">{copy.scanning.failed}</h1>
         <p>{scan.error ?? copy.errors.workerFailed}</p>
         <Link href="/dashboard" className="text-primary">← {copy.report.back}</Link>
       </section>
