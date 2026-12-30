@@ -660,7 +660,8 @@ def _credit_run(monkeypatch, credit, *, auth="done", tokens=5, over_quota=False,
             if isinstance(credit, Exception):
                 raise credit
             # 跟資料庫一樣：不准用試用時，不會回傳 trial
-            got = None if credit == "trial" and not params.get("p_allow_trial") else credit
+            trial_ok = params.get("p_allow_trial")
+            got = {"trial": "trial" if trial_ok else None, "trial+paid": "trial" if trial_ok else "paid"}.get(credit, credit)
             return type("R", (), {"data": got if name == "claim_ai_credit" else None})()
         return type("Q", (), {"execute": staticmethod(execute)})()
     db.rpc = rpc
@@ -699,6 +700,12 @@ def test_free_trial_still_obeys_daily_quota_and_is_not_used_up(monkeypatch):
     assert not ran and "明天免費再來" in failed[0]
     updates = [c[2] for c in runner.supabase.calls if c[0] == "scans" and c[1] == "update"]
     assert updates[-1]["meta"] == {"reason": "daily_limit"}              # 網站靠這個顯示「或買一次」
+
+
+def test_paying_after_quota_runs_out_works_even_with_unused_trial(monkeypatch):
+    # 先扣到試用的話，會被每日次數擋下：剛付的錢等於沒有用
+    _, ran, failed, _ = _credit_run(monkeypatch, "trial+paid", over_quota=True)
+    assert ran == [True] and not failed
 
 
 def test_free_trial_runs_ai(monkeypatch):
