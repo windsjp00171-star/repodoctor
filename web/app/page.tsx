@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { CompareTable } from "@/components/CompareTable";
-import { HeroPreview } from "@/components/HeroPreview";
+import { HeroSheet } from "@/components/HeroSheet";
+import { Prescription } from "@/components/Prescription";
 import { QuickScanForm } from "@/components/QuickScanForm";
 import { copy } from "@/lib/copy";
+import { demoReport } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/server";
 
+const H2 = "font-serif text-[1.65rem] font-black leading-snug text-balance sm:text-4xl";
 const UNINSTALL_URL = "https://github.com/settings/installations";
 
 export default async function Landing({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const rx = copy.prescription;
   const params = await searchParams;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -19,14 +23,13 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           <a href={UNINSTALL_URL} className="text-primary underline-offset-4 hover:underline">{copy.dashboard.uninstall}</a>
         </p>
       )}
-      <header className="grid items-center gap-8 pt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
-        <div className="flex flex-col gap-5">
-          <div className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-primary">{copy.brand}</div>
-          <h1 className="text-4xl font-bold leading-tight text-balance">{copy.landing.headline}</h1>
-          <p className="text-lg text-muted">{copy.landing.sub}</p>
+      <header className="grid items-start gap-10 pt-2 lg:grid-cols-[1fr_1.12fr] lg:gap-14">
+        <div className="flex min-w-0 flex-col gap-6 lg:pt-4">
+          <h1 className="font-serif text-[2.05rem] font-black leading-[1.28] text-balance sm:text-5xl sm:leading-[1.28]">{copy.landing.headline}</h1>
+          <p className="text-lg leading-relaxed text-muted">{copy.landing.sub}</p>
           {user ? (
             <Link href="/dashboard"
-              className="inline-block self-start rounded-md bg-primary px-6 py-3 text-lg font-semibold text-bg transition hover:brightness-110">
+              className="inline-block self-start rounded-md bg-primary px-6 py-3 text-lg font-semibold text-surface transition hover:brightness-110">
               {copy.landing.dashboard}
             </Link>
           ) : (
@@ -34,62 +37,71 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           )}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             {!user && (
-              <Link href="/login" className="rounded-md border border-primary px-4 py-2 font-semibold text-primary transition hover:bg-primary/10">
+              <Link href="/login" className="font-bold underline underline-offset-4 hover:text-primary">
                 {copy.landing.private}
               </Link>
             )}
-            <Link href="/demo" className="text-primary underline-offset-4 hover:underline">{copy.landing.demo} →</Link>
+            <Link href="/demo" className="font-bold underline underline-offset-4 hover:text-primary">{copy.landing.demo}</Link>
           </div>
-          <ul className="flex flex-wrap gap-2" aria-label={copy.landing.securityLink}>
-            {copy.landing.trust.map((t) => (
-              <li key={t}>
-                <Link href="/security" className="inline-flex items-center gap-1 rounded-full border border-healthy/50 px-3 py-1 text-xs text-healthy hover:bg-healthy/10">
-                  <span aria-hidden>✓</span>{t}
-                </Link>
-              </li>
-            ))}
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-4 text-sm text-muted" aria-label={copy.landing.privacyTitle}>
+            {copy.landing.trust.map((x) => <li key={x}><span aria-hidden className="text-healthy">✓ </span>{x}</li>)}
           </ul>
         </div>
-        <HeroPreview />
+        <HeroSheet />
       </header>
-      <section className="flex flex-col gap-4">
-        <h2 className="text-2xl font-bold text-balance">{copy.improve.landingTitle}</h2>
-        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="sheet flex flex-col gap-8 px-4 py-8 sm:px-10 sm:py-12">
+        <div>
+          <h2 className={H2}>{rx.landingTitle}</h2>
+          <p className="mt-3 text-lg text-muted">{rx.landingLead}</p>
+        </div>
+        <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
+          <ol className="border-t border-border">
+            {demoReport.findings.slice(0, 3).map((f) => (
+              <li key={f.fingerprint} className="grid grid-cols-[3rem_1fr] gap-x-3 border-b border-border py-4">
+                <span className={`pt-0.5 font-bold ${f.severity === "critical" ? "text-critical" : "text-high"}`}>{copy.severities[f.severity]}</span>
+                <div className="min-w-0">
+                  <h3 className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">{f.title}</h3>
+                  <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted">{f.plain_explanation}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <Prescription body={demoReport.findings[0].fix_prompt} />
+        </div>
+      </section>
+      <section className="flex flex-col gap-6">
+        <h2 className={H2}>{copy.improve.landingTitle}</h2>
+        <ol className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
           {copy.improve.landingSteps.map((step, i) => (
-            <li key={step.title} className="flex flex-col gap-1 rounded-card border border-border bg-surface p-4">
-              <span className="font-num text-2xl font-bold text-primary">{i + 1}</span>
-              <span className="font-semibold">{step.title}</span>
-              <span className="text-sm leading-relaxed text-muted">{step.body}</span>
+            <li key={step.title} className="border-t-2 border-text pt-3">
+              <h3 className="text-lg font-bold"><span className="mr-2 font-serif font-black text-primary">{i + 1}</span>{step.title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{step.body}</p>
             </li>
           ))}
         </ol>
       </section>
       <CompareTable />
-      <section className="flex flex-col gap-4">
-        <h2 className="text-2xl font-bold text-balance">{copy.landing.coverageTitle}</h2>
-        <div className="grid gap-3 md:grid-cols-3">
+      <section id="coverage" className="flex scroll-mt-6 flex-col gap-6">
+        <h2 className={H2}>{copy.landing.coverageTitle}</h2>
+        <div className="grid gap-8 md:grid-cols-3">
           {copy.landing.coverage.map((c) => (
-            <div key={c.title} className="flex flex-col gap-2 rounded-card border border-border bg-surface p-4">
-              <h3 className="font-semibold">{c.title}</h3>
-              <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-muted">
-                {c.items.map((it) => (
-                  <li key={it} className="flex gap-2"><span aria-hidden className="text-primary">·</span>{it}</li>
-                ))}
+            <div key={c.title}>
+              <h3 className="border-b-2 border-text pb-2 text-lg font-bold">{c.title}</h3>
+              <ul className="text-sm leading-relaxed">
+                {c.items.map((it) => <li key={it} className="border-b border-border py-2.5">{it}</li>)}
               </ul>
             </div>
           ))}
         </div>
       </section>
-      <section className="rounded-card border border-border bg-surface p-6">
-        <h2 className="mb-3 text-lg font-bold">{copy.landing.privacyTitle}</h2>
-        <ul className="flex flex-col gap-2 text-muted">
-          {copy.landing.privacy.map((p) => (
-            <li key={p} className="flex gap-2"><span aria-hidden className="text-healthy">✓</span>{p}</li>
+      <section className="sheet px-4 py-8 sm:px-10">
+        <h2 className={H2}>{copy.landing.privacyTitle}</h2>
+        <ul className="mt-4 flex flex-col gap-2 leading-relaxed">
+          {copy.landing.privacy.map((x) => (
+            <li key={x} className="flex gap-2"><span aria-hidden className="text-healthy">✓</span>{x}</li>
           ))}
         </ul>
-        <Link href="/security" className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline">
-          {copy.landing.securityLink}
-        </Link>
+        <Link href="/security" className="mt-4 inline-block font-medium text-primary underline underline-offset-4">{copy.landing.securityLink}</Link>
       </section>
     </>
   );

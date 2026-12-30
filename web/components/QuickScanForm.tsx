@@ -43,16 +43,18 @@ export function QuickScanForm({ label, hero = false }: { label?: string; hero?: 
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2 rounded-card border border-border bg-surface p-4">
-      <label htmlFor="quick-repo" className="font-semibold">{label ?? q.label}</label>
-      <div className="flex flex-col gap-2 sm:flex-row">
+    <form onSubmit={submit} className="flex flex-col gap-2">
+      <div className="border-2 border-text bg-surface">
+      <label htmlFor="quick-repo" className="block border-b-2 border-text bg-bg/50 px-4 py-2 text-sm font-bold">{label ?? q.label}</label>
+      <div className="flex flex-col sm:flex-row">
         <input id="quick-repo" value={value} onChange={(e) => setValue(e.target.value)} inputMode="url" autoComplete="off"
           placeholder={q.placeholder}
-          className={`min-w-0 flex-1 rounded-md border border-border bg-bg px-3 font-mono outline-none focus:border-primary ${hero ? "py-3 text-base" : "py-2.5 text-sm"}`} />
+          className={`min-w-0 flex-1 bg-surface px-4 font-mono placeholder:text-muted focus-visible:-outline-offset-2 ${hero ? "py-3 text-base" : "py-2.5 text-sm"}`} />
         <button disabled={busy}
-          className={`rounded-md bg-primary px-5 font-semibold text-bg transition hover:brightness-110 disabled:opacity-60 ${hero ? "py-3 text-lg" : "py-2.5"}`}>
+          className={`bg-primary px-6 font-semibold text-surface transition hover:brightness-110 disabled:opacity-60 ${hero ? "py-3 text-lg" : "py-2.5"}`}>
           {busy ? q.sending : q.button}
         </button>
+      </div>
       </div>
       {error ? (
         <p role="alert" className="text-sm text-critical">

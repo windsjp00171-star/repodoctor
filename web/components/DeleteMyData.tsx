@@ -19,7 +19,7 @@ export function DeleteMyData() {
         </div>
       ) : (
         <form action="/account/delete" method="post" className="flex flex-wrap gap-2">
-          <button className="rounded-md bg-critical px-4 py-2 text-sm font-semibold text-bg">{d.deleteConfirm}</button>
+          <button className="rounded-md bg-critical px-4 py-2 text-sm font-semibold text-surface">{d.deleteConfirm}</button>
           <button type="button" onClick={() => setAsking(false)} className="rounded-md border border-border px-4 py-2 text-sm text-muted">
             {d.deleteCancel}
           </button>

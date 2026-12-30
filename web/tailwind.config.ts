@@ -18,10 +18,12 @@ export default {
         high: token("high"),
         medium: token("medium"),
         healthy: token("healthy"),
+        rx: { DEFAULT: token("rx"), tint: token("rx-tint") },
       },
-      borderRadius: { card: "12px" },
+      borderRadius: { card: "3px", md: "3px" },
       fontFamily: {
         sans: ["var(--font-body)", "system-ui", "sans-serif"],
+        serif: ["var(--font-serif)", "Noto Serif TC", "serif"],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
         num: ["var(--font-num)", "system-ui", "sans-serif"],
       },
