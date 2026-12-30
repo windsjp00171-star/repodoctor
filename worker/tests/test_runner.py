@@ -116,6 +116,8 @@ def test_deletion_requests_delete_auth_users(monkeypatch):
         def table(self, name):
             if name == "ai_testers":
                 return Removed([])
+            if name == "orders":
+                return Unlinked([])
             assert name == "profiles"
             return FakeQuery([{"id": "u1"}, {"id": "u2"}])
 
@@ -123,12 +125,23 @@ def test_deletion_requests_delete_auth_users(monkeypatch):
         def eq(self, k, v):
             invites_removed.append((k, v))
             return self
-    invites_removed = []
+
+    class Unlinked(FakeQuery):
+        def update(self, row):
+            assert row == {"used_repo": None}
+            return self
+
+        def eq(self, k, v):
+            assert k == "user_id" and v not in deleted          # 帳號刪掉後就對不回訂單了，要先清
+            unlinked.append(v)
+            return self
+    invites_removed, unlinked = [], []
     monkeypatch.setattr(runner, "github_login_of", lambda uid: {"u1": "Alice"}.get(uid))
     monkeypatch.setattr(runner, "supabase", DB())
     runner.process_deletion_requests()
     assert deleted == ["u1", "u2"]
     assert invites_removed == [("github_login", "alice")]      # 受邀名單上的帳號也要一起刪
+    assert unlinked == ["u1", "u2"]                            # 留下的付款紀錄不再看得出是哪個專案
 
 
 def test_one_failed_deletion_does_not_stop_the_others(monkeypatch):

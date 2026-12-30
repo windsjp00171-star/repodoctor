@@ -11,6 +11,7 @@ export function SiteHeader() {
       <nav aria-label={n.label} className="flex items-center gap-4 text-sm font-medium sm:gap-6">
         <Link href="/demo" className={link}>{n.demo}</Link>
         <Link href="/#coverage" className={`hidden sm:inline ${link}`}>{n.coverage}</Link>
+        <Link href="/pricing" className={`hidden sm:inline ${link}`}>{n.pricing}</Link>
         <Link href="/dashboard" className={link}>{n.projects}</Link>
       </nav>
     </header>

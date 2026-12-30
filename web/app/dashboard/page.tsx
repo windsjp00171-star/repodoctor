@@ -32,14 +32,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     // select("*")：migration 005 還沒跑時少一欄也不會讓整頁讀不到
     supabase.from("installations").select("*").order("created_at"),
     supabase.from("repos")
-      .select("id, full_name, language, auto_scan, last_scan:scans!repos_last_scan_fk(id, status, score, summary, category_scores, coverage, created_at, triggered_by, meta)")
+      .select("id, github_repo_id, full_name, language, auto_scan, last_scan:scans!repos_last_scan_fk(id, status, score, summary, category_scores, coverage, created_at, triggered_by, meta)")
       .order("full_name"),
     // 分數變化用；讀不到就只是不顯示變化，不影響清單（RLS：只查得到自己的）
     supabase.from("scans").select("id, repo_id, score, category_scores, coverage, created_at")
       .eq("status", "done").order("created_at", { ascending: false }).limit(200),
     supabase.rpc("is_admin"),   // 只決定要不要顯示連結，真正的限制在 middleware 與 RLS
     // 付費的次數；資料表還沒建（migration 011 還沒跑）時 data 是 null，整個付款區塊不顯示
-    supabase.from("orders").select("trade_no, status, used_at, recheck_used_at").order("created_at", { ascending: false }).limit(200),
+    supabase.from("orders").select("trade_no, status, used_at, used_repo, recheck_used_at").order("created_at", { ascending: false }).limit(200),
   ]);
   let repoRows: unknown[] | null = full.data;
   if (full.error) {
@@ -47,7 +47,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     // 退回不含自動健檢欄位的查詢（例如 migration 009 還沒生效），清單照樣出來，只是沒有自動健檢。
     console.error("dashboard repos query failed, falling back:", full.error);
     repoRows = (await supabase.from("repos")
-      .select("id, full_name, language, last_scan:scans!repos_last_scan_fk(id, status, score, summary, category_scores, coverage, created_at)")
+      .select("id, github_repo_id, full_name, language, last_scan:scans!repos_last_scan_fk(id, status, score, summary, category_scores, coverage, created_at)")
       .order("full_name")).data;
   }
   const repos = (repoRows ?? []) as unknown as Repo[];
@@ -104,7 +104,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       ))}
 
       {orderStatus === "pending" && <AutoRefresh maxMs={120_000} />}
-      {hasActive && orders && <BuyAi {...creditsLeft(orders)} orderStatus={orderStatus} />}
+      {hasActive && orders && <BuyAi {...creditsLeft(orders)} orderStatus={orderStatus}
+        repoNames={Object.fromEntries(repos.map((r) => [r.github_repo_id, r.full_name]))} />}
       {hasActive && repos.length > 0 && <RepoList repos={repos} history={history} aiEnabled={process.env.NEXT_PUBLIC_AI_ENABLED === "true"} />}
       {hasActive && repos.length === 0 && <p className="text-muted">{d.noRepos}</p>}
       {hasActive && (

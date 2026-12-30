@@ -28,8 +28,8 @@ globalThis.fetch = async (url, init = {}) => {
   throw new Error(`unexpected ${path}`);
 };
 
-const post = (route, { token, form } = {}) => handler(new Request(`https://db.test/functions/v1/ecpay/${route}`, {
-  method: "POST", headers: token ? { authorization: `Bearer ${token}` } : {}, body: form ? new URLSearchParams(form) : undefined }));
+const post = (route, { token, form, agreed = true } = {}) => handler(new Request(`https://db.test/functions/v1/ecpay/${route}`, {
+  method: "POST", headers: token ? { authorization: `Bearer ${token}` } : {}, body: form ? new URLSearchParams(form) : route === "checkout" ? JSON.stringify({ agreed }) : undefined }));
 const paidForm = async (over = {}, key = KEY) => {
   const f = { MerchantID: "3002607", MerchantTradeNo: "RD123", RtnCode: "1", RtnMsg: "交易成功", TradeNo: "E1", TradeAmt: "100", SimulatePaid: "0", StoreID: "", ...over };
   return { ...f, CheckMacValue: await checkMacValue(f, key, IV) };
@@ -116,7 +116,17 @@ test("跳回來的頁面只帶回網站，不開通、也不能被拿來轉去�
 test("剩下幾次：只算付款成功、還沒用掉的；複檢只有 7 天", async () => {
   const { creditsLeft } = await import("../lib/credits.ts");
   const now = Date.parse("2026-12-30T00:00:00Z"), ago = (d) => new Date(now - d * 86_400_000).toISOString();
-  const o = (status, used_at = null, recheck_used_at = null) => ({ trade_no: "x", status, used_at, recheck_used_at });
+  const o = (status, used_at = null, recheck_used_at = null) => ({ trade_no: `${status}-${used_at ? "used" : "new"}`, status, used_at, used_repo: used_at ? 7 : null, recheck_used_at });
   assert.deepEqual(creditsLeft([o("paid"), o("pending"), o("refunded"), o("paid", ago(6)), o("paid", ago(8)), o("paid", ago(1), ago(0))], now),
-    { scans: 1, rechecks: 1 });
+    { unused: ["paid-new"], rechecks: [{ repo: 7, until: "2026-12-31T00:00:00.000Z" }] });
+});
+
+test("沒有同意退款規則就不建立訂單", async () => {
+  for (const agreed of [false, undefined, "true", 1]) {
+    calls = [];
+    const r = await handler(new Request("https://db.test/functions/v1/ecpay/checkout", {
+      method: "POST", headers: { authorization: "Bearer good" }, body: agreed === undefined ? undefined : JSON.stringify({ agreed }) }));
+    assert.equal(r.status, 400, String(agreed));
+    assert.ok(!calls.some((c) => c.path === "/rest/v1/orders"));
+  }
 });

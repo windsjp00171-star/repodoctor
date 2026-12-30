@@ -232,8 +232,26 @@
 
 付款沒有開通時：Supabase → Edge Functions → `ecpay` → Logs。`bad signature` 是金鑰填錯；`amount_mismatch` 是金額對不上。
 
-**正式收款前還要做**：換成正式的商店代號與金鑰、`ECPAY_ENV` 改 `production`、隱私權政策與使用條款補上付款與退款、
-確認網站的部署方案允許商業用途。
+**公開顯示的價格與客服信箱**（Vercel → Settings → Environment Variables，改完要重新部署）：
+
+| 名稱 | 值 |
+|---|---|
+| `NEXT_PUBLIC_CONTACT_EMAIL` | 客服信箱，會公開顯示在頁尾；要跟綠界登記的一樣，用專門的信箱 |
+| `NEXT_PUBLIC_AI_PRICE` | 顯示的售價；★ 要跟 `ECPAY_PRICE` 一樣，實際收費看 `ECPAY_PRICE` |
+| `NEXT_PUBLIC_AI_LATER_PRICE` | 早鳥結束後的價格（選填） |
+| `NEXT_PUBLIC_AI_ON_SALE` | 開賣才改成 `true`；其他情況標「即將推出」 |
+
+**退款**（順序不要反，先讓次數不能用，再退錢）：SQL Editor 執行下面這段，訂單編號換成使用者給的；
+有回傳一列才到綠界廠商後台退刷。沒有回傳就是已經用過了，先查清楚。
+
+```sql
+update public.orders set status = 'refunded'
+where trade_no = 'RD換成訂單編號' and status = 'paid' and used_at is null
+returning trade_no, amount, ecpay_trade_no, paid_at;
+```
+
+**正式收款前還要做**：綠界開通信用卡收款、重新部署 `ecpay`（貼上最新的 `index.ts`）、換成正式的商店代號與金鑰、
+`ECPAY_ENV` 改 `production`、`NEXT_PUBLIC_AI_ON_SALE` 改 `true`、確認網站的部署方案允許商業用途、條款請懂消保法的人看過。
 
 ## 這一版的限制（之後再做）
 
@@ -241,6 +259,6 @@
 - 歷史 commit 只抓最新一個（淺層 clone），所以「.env 曾經被 commit 過」這項在線上版抓不到，只有本機版抓得到
 - 每人每天最多 10 次健檢（`worker/config.py` 的 `DAILY_SCANS_PER_USER`）
 - 健檢細節保存 90 天（`worker/config.py` 的 `RETENTION_DAYS`，要改的話 `web/lib/legal.ts` 和隱私權政策也要一起改）
-- 隱私權政策與使用條款是草稿，不是法律意見；正式收費或擴大使用前建議請律師看過。聯絡方式用 Vercel 環境變數 `NEXT_PUBLIC_CONTACT_URL` 設定（沒設就連到 GitHub 個人頁）
+- 隱私權政策與使用條款是草稿，不是法律意見；正式收費或擴大使用前建議請律師看過。聯絡方式用 Vercel 環境變數 `NEXT_PUBLIC_CONTACT_EMAIL` 或 `NEXT_PUBLIC_CONTACT_URL` 設定（都沒設就連到 GitHub 個人頁）
 - 出事時怎麼辦：見 `docs/INCIDENT.md`
-- 還沒有金流、白話地圖、前後比較、分享卡（SPEC Phase 2）
+- 還沒有白話地圖、前後比較、分享卡（SPEC Phase 2）

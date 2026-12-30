@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CONTACT_URL } from "@/lib/legal";
+import { CONTACT_LABEL, CONTACT_URL } from "@/lib/legal";
 
 type Section = { title: string; body?: string; items?: string[] };
 
@@ -23,7 +23,7 @@ export function LegalPage({ title, lede, sections }: { title: string; lede: stri
         </section>
       ))}
       <p className="border-t border-border pt-4 text-sm text-muted">
-        聯絡方式：<a href={CONTACT_URL} className="text-primary underline-offset-4 hover:underline">{CONTACT_URL}</a>
+        聯絡方式：<a href={CONTACT_URL} className="text-primary underline-offset-4 hover:underline">{CONTACT_LABEL}</a>
       </p>
     </article>
   );

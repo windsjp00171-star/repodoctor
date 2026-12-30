@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { copy } from "@/lib/copy";
+import { AI_ON_SALE, AI_PRICE } from "@/lib/pricing";
 
 /** 「有」「沒有」用文字講，不只靠符號與顏色。 */
 function Cell({ v }: { v: string | boolean }) {
@@ -26,7 +28,7 @@ export function CompareTable() {
             </tr>
           </thead>
           <tbody>
-            {c.rows.map((r) => (
+            {[...c.rows, { label: c.cost, basic: c.costBasic, ai: AI_PRICE ? c.costAi(AI_PRICE, AI_ON_SALE) : c.costInvite }].map((r) => (
               <tr key={r.label} className="border-b border-border align-top last:border-0">
                 <th scope="row" className="p-3 font-normal text-muted sm:p-4">{r.label}</th>
                 <td className="p-3 sm:p-4"><Cell v={r.basic} /></td>
@@ -36,7 +38,9 @@ export function CompareTable() {
           </tbody>
         </table>
       </div>
-      <p className="text-sm text-muted">{c.note}</p>
+      <p className="text-sm text-muted">{c.note}{" "}
+        <Link href="/pricing" className="text-primary underline underline-offset-4">{c.costLink}</Link>
+      </p>
     </section>
   );
 }
