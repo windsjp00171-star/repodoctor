@@ -46,10 +46,12 @@ export function QuickScanView({ id }: { id: string }) {
     );
   if (row.status !== "done")
     return (
-      <section className="flex flex-col gap-4">
-        <div className="font-mono text-xs uppercase tracking-[0.14em] text-primary">{copy.scanning.title}</div>
-        <h1 className="break-all text-2xl font-bold">{row.full_name}</h1>
-        <p className="flex items-center gap-3 rounded-card border border-primary/50 bg-surface p-4 text-sm">
+      <section className="sheet flex flex-col gap-4 px-4 py-6 sm:px-10 sm:py-9">
+        <div className="border-b-[3px] border-double border-text pb-4">
+          <p className="font-serif text-lg font-black tracking-[0.12em] text-muted">{copy.scanning.title}</p>
+          <h1 className="font-serif text-2xl font-black [overflow-wrap:anywhere] sm:text-4xl">{row.full_name}</h1>
+        </div>
+        <p className="flex items-center gap-3">
           <span aria-hidden className="inline-block h-2 w-2 animate-pulse rounded-full bg-primary" />
           {row.status === "queued" ? q.queued : q.running}
         </p>

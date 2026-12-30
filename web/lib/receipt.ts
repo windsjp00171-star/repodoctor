@@ -32,6 +32,11 @@ export function formatTime(iso: string | null): string | null {
   return new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", dateStyle: "medium", timeStyle: "short" });
 }
 
+/** 台灣時間 2026/12/25 09:06。自己排格式：toLocaleString 在伺服器和瀏覽器的寫法不一樣，畫面會對不起來。 */
+export function shortTime(iso: string): string {
+  return new Date(new Date(iso).getTime() + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ").replaceAll("-", "/");
+}
+
 export function addDays(iso: string | null, days: number): string | null {
   if (!iso) return null;
   return new Date(new Date(iso).getTime() + days * 86_400_000).toISOString();

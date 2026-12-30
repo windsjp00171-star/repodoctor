@@ -12,10 +12,10 @@ import { FindingCard } from "./FindingCard";
 import { ImprovePanel } from "./ImprovePanel";
 import { ReceiptPanel } from "./ReceiptPanel";
 import { ResultTable } from "./ResultTable";
+import { Score } from "./Score";
 import { VerdictPanel } from "./VerdictPanel";
 
 const AI_CATS = new Set(["auth", "drift"]);
-const scoreColor = (n: number | null) => (n == null ? "text-muted" : n < 60 ? "text-critical" : n < 80 ? "text-high" : "text-healthy");
 
 export function ReportView({ report, previous, onRescan, expired = false, repoId, receipt, quick = false }: {
   report: Report; previous: Previous | null; onRescan?: () => Promise<void>; expired?: boolean;
@@ -97,7 +97,7 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
           </div>
           <p className="whitespace-nowrap">
             <span className="text-sm text-muted">{copy.report.score} </span>
-            <span className={`font-serif text-5xl font-black tabular-nums ${scoreColor(report.score)}`}>{report.score ?? "—"}</span>
+            <Score value={report.score} className="text-5xl" />
             <span className="text-sm text-muted"> / 100</span>
           </p>
         </header>
