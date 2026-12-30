@@ -188,6 +188,7 @@
 - 新增 secret `AI_ALLOWLIST`，填可以用 AI 的 GitHub 帳號，用逗號分隔，例如 `你的帳號,朋友A`
 - **沒設＝沒有人能在網站上用 AI**（勾了也只跑規則掃描，報告上寫原因）；填 `*` 才是開放給所有人
 - 受邀的人也有上限：每人最近 30 天 20 次、全站 100 次（`worker/config.py`）
+- 單次健檢的 AI 花費上限約 NT$20（`MAX_COST_TWD_PER_SCAN`）；大型專案會先完整讀風險高的功能，其他只看入口和權限相關的行
 - 全站每天最多 150 次健檢（不分有沒有 AI），保護 GitHub Actions 分鐘數
 - 沒受邀的人想用 AI：用自己的金鑰在自己電腦跑 `python -m cli`（README 有寫），我們不收集別人的金鑰
 
@@ -196,6 +197,7 @@
    「測試 AI 金鑰」那一步會一家一行寫「金鑰可以用」或中文的失敗原因（不送任何程式碼）
 2. **網站打開 AI 選項**：Vercel → `repodoctor` → Settings → Environment Variables →
    `NEXT_PUBLIC_AI_ENABLED` 改成 `true` → Deployments → Redeploy
+   （想知道 AI 準不準：同一個地方改勾「只實測 AI 登入與權限檢查」，會用假專案真的跑 3 輪，約 NT$10）
 3. **試一次**：「我的專案」勾「加上 AI 分析」→ 開始健檢。報告最下面會寫這次 AI 花了多少（Groq 免費額度記 0）
 
 之後改用 Render：Render 的 Environment Variables 一樣加 `ANTHROPIC_API_KEY`、`GROQ_API_KEY`。

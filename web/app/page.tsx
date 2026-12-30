@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CompareTable } from "@/components/CompareTable";
 import { HeroPreview } from "@/components/HeroPreview";
 import { QuickScanForm } from "@/components/QuickScanForm";
 import { copy } from "@/lib/copy";
@@ -63,6 +64,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           ))}
         </ol>
       </section>
+      <CompareTable />
       <section className="flex flex-col gap-4">
         <h2 className="text-2xl font-bold text-balance">{copy.landing.coverageTitle}</h2>
         <div className="grid gap-3 md:grid-cols-3">

@@ -542,7 +542,7 @@ def test_auto_scans_do_not_use_up_the_users_daily_manual_quota(monkeypatch):
     monkeypatch.setattr(runner, "_save_results", lambda *a, **k: None)
 
     runner.process_scan({"id": "s-auto", "repo_id": "repo-1", "user_id": "u", "triggered_by": "auto"})
-    assert ran == ["自動健檢只跑規則掃描"]                                # 自動的照跑
+    assert ran == ["自動健檢只跑普通健檢"]                                # 自動的照跑
     runner.process_scan({"id": "s-manual", "repo_id": "repo-1", "user_id": "u", "triggered_by": "manual"})
     assert len(ran) == 1                                                 # 手動的被額度擋下
 

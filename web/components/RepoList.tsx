@@ -47,6 +47,7 @@ export function RepoList({ repos, aiEnabled }: { repos: Repo[]; aiEnabled: boole
         {copy.ai.label}
         <span className="text-muted">— {aiEnabled ? copy.ai.hint : copy.ai.noKey}</span>
       </label>
+      <a href="/#compare" className="self-start text-sm text-primary underline-offset-4 hover:underline">{copy.compare.link}</a>
       <p className="text-xs text-muted">{copy.projects.autoHint}</p>
       {error && <p role="alert" className="rounded-card border border-critical px-4 py-3 text-sm text-critical">{error}</p>}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
