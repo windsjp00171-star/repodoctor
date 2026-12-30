@@ -197,6 +197,7 @@
    「測試 AI 金鑰」那一步會一家一行寫「金鑰可以用」或中文的失敗原因（不送任何程式碼）
 2. **網站打開 AI 選項**：Vercel → `repodoctor` → Settings → Environment Variables →
    `NEXT_PUBLIC_AI_ENABLED` 改成 `true` → Deployments → Redeploy
+   （想知道 AI 準不準：同一個地方改勾「只實測 AI 登入與權限檢查」，會用假專案真的跑一次，花幾塊錢台幣）
 3. **試一次**：「我的專案」勾「加上 AI 分析」→ 開始健檢。報告最下面會寫這次 AI 花了多少（Groq 免費額度記 0）
 
 之後改用 Render：Render 的 Environment Variables 一樣加 `ANTHROPIC_API_KEY`、`GROQ_API_KEY`。
