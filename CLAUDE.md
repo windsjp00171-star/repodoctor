@@ -28,6 +28,7 @@ Claude Code 的修復指令。**只讀不寫**——不改使用者的程式、�
 
 ```bash
 cd web && npm install && npm run build     # 環境變數見 web/.env.example
+cd web && npm test                         # 「能不能上線」與兩次健檢比對的規則
 cd supabase && PGHOST=/tmp PGPORT=55432 PGUSER=postgres bash tests/run.sh   # RLS 測試（要一個本機 Postgres）
 cd worker && python runner.py --once        # 處理完目前的待辦就結束；環境變數見 worker/.env.example
 ```

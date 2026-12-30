@@ -15,6 +15,8 @@
 - 「重複」的修復指令會先請 Claude Code 確認檔案怎麼載入，避免把直接載入的 JavaScript 改成 import 而壞掉
 - 準確率實測會印出「AI 有提到但沒報」的答案與第二次查證的理由，並加上欄位意思明確的金額題與數量陷阱，用來查「訂單金額」為什麼不穩定
 ### 新增
+- 報告最上面多了「能不能上線」：一句結論、最該先修的 3 件事、一鍵複製這幾項的修復指令。由程式照固定規則判斷（`web/lib/verdict.ts`），不多花 AI 的錢；沒檢查到登入與權限時會說「還不能判斷」，不會說可以上線
+- 重新健檢的對照：列出還沒修的嚴重問題、結論從什麼變成什麼；AI 換了說法的同一個問題不會再被當成「修好了」
 - 受邀名單管理頁（`/admin`）：管理員在網站上新增、移除可以用 AI 健檢的 GitHub 帳號，不用再改 GitHub secret；不是管理員的人看到的是 404
   - 資料庫新增 `app_admins`、`ai_testers` 兩張表與 `is_admin()`（`supabase/migrations/010_ai_testers.sql`），RLS 測試在 `supabase/tests/ai_testers_test.sql`
   - 原本的 `AI_ALLOWLIST` 仍然有效；使用者刪除帳號時，名單上的帳號一起刪除
