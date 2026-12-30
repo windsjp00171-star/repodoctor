@@ -2,7 +2,7 @@
 // 這個檔案不可以 import 執行時的東西，tests/ 才能直接用 node 跑。
 
 /** 免費的 AI 健檢全站每天的上限與單次先記的金額（台幣）。跟 worker/config.py 一致，tests/ 在守。 */
-export const FREE_PER_DAY = 60;
+export const FREE_PER_DAY = 20;
 export const MAX_PER_SCAN = 20;
 
 export type SpendRow = { created_at: string; free: boolean; twd: number | string };

@@ -181,12 +181,12 @@
 
 **Anthropic（登入與權限）**
 1. https://console.anthropic.com → API Keys → Create Key（名字 `repodoctor`），複製 `sk-ant-...`
-2. **先設花費上限**（防止意外燒錢）：Console → Settings → **Limits** → 設每月上限。免費的每天最多 NT$60，一個月約 US$56，再加上付費的用量；設太低的話，付費的 AI 健檢也會失敗（次數會退回）
+2. **先設花費上限**（防止意外燒錢）：Console → Settings → **Limits** → 設每月上限。免費的每天最多 NT$20，一個月約 US$19，再加上付費的用量；設太低的話，付費的 AI 健檢也會失敗（次數會退回）
 3. 放進 GitHub secrets，Name：`ANTHROPIC_API_KEY`
 
 **誰能用 AI（免費試用與受邀的人，AI 的錢是你出的）**
 - 每個帳號免費試用一次（`worker/config.py` 的 `AI_FREE_TRIAL`）；AI 沒檢查完會自動退回
-- 試用＋受邀的人，全站每天最多花 NT$60（`FREE_AI_TWD_PER_DAY`，台灣時間 0 點重算），額滿改跑普通健檢；付費的不受限制
+- 試用＋受邀的人，全站每天最多花 NT$20，大約一次（`FREE_AI_TWD_PER_DAY`，要調整時 `web/lib/spend.ts` 一起改；台灣時間 0 點重算），額滿改跑普通健檢；付費的不受限制
 - 花費記在 `ai_spend`：先在 SQL Editor 執行 `supabase/migrations/012_ai_spend.sql`，沒有這張表時免費的 AI 一律不跑
 - 看今天和這個月花多少：右上角「管理後台」（`/admin`），要先執行 `supabase/migrations/013_admin_reads_spend.sql`。真實餘額按裡面的連結到 Anthropic 看
 - 想看每一天的明細：
