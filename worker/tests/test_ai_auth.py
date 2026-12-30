@@ -235,3 +235,14 @@ def test_javascript_entry_points(tmp_path, path, code, want):
     _, units, _ = auth.collect(load_project(tmp_path))
     assert len(units) == 1 and want in units[0].full
     assert "later" not in units[0].full
+
+
+def test_evidence_starting_at_a_comment_points_to_the_code():
+    """回歸：AI 從路由上面的註解開始引用時，報告的行號指到註解，使用者點過去看不到有問題的程式。"""
+    from scanner.ai.auth import _locate
+    sent = {"a.py": {30: "", 31: "#這裡已經檢查過權限", 32: "#第二行說明", 33: "@bp.route('/export')", 34: "defexport():"}}
+    ev = {"file_path": "a.py", "line": 31, "code": "# 這裡已經檢查過權限\n# 第二行說明\n@bp.route('/export')"}
+    assert _locate(ev, sent) == ("a.py", 33)
+    assert _locate({**ev, "line": 34, "code": "def export():"}, sent) == ("a.py", 34)
+    only = {"a.py": {31: "#這裡已經檢查過權限"}}          # 下面沒有程式碼可指：留在原本找到的位置
+    assert _locate({**ev, "code": "# 這裡已經檢查過權限"}, only) == ("a.py", 31)

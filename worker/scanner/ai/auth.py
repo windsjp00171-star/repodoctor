@@ -422,6 +422,9 @@ _SNIPPET_HEAD_RE = re.compile(r"^### (.+?)（")
 _NUMBERED_LINE_RE = re.compile(r"^\s*(\d+) \| (.*)$")
 
 
+_COMMENT_STARTS = ("#", "//", "/*", "*")
+
+
 def _squash(s: str) -> str:
     return re.sub(r"\s+", "", s)
 
@@ -453,7 +456,11 @@ def _locate(ev: dict, sent: dict[str, dict[int, str]]) -> tuple[str, int] | None
     hits = [[no for no, body in lines.items() if q in body] for q in want]
     if not all(hits):
         return None
-    return path, min(hits[0], key=lambda no: abs(no - (ev.get("line") or 0)))
+    found = min(hits[0], key=lambda no: abs(no - (ev.get("line") or 0)))
+    no = found
+    while no in lines and (not lines[no] or lines[no].startswith(_COMMENT_STARTS)):
+        no += 1                  # 引用從註解開始時，位置指到下面真正的程式碼
+    return path, no if no in lines else found
 
 
 def _check_evidence(data: dict, sent: dict[str, dict[int, str]]) -> tuple[dict, int]:
