@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### 新增
+- 受邀名單管理頁（`/admin`）：管理員在網站上新增、移除可以用 AI 健檢的 GitHub 帳號，不用再改 GitHub secret；不是管理員的人看到的是 404
+  - 資料庫新增 `app_admins`、`ai_testers` 兩張表與 `is_admin()`（`supabase/migrations/010_ai_testers.sql`），RLS 測試在 `supabase/tests/ai_testers_test.sql`
+  - 原本的 `AI_ALLOWLIST` 仍然有效；使用者刪除帳號時，名單上的帳號一起刪除
 - 首頁加上「普通健檢和 AI 健檢差在哪？」比較表；「我的專案」的 AI 選項旁邊有連結可以過去看
 - 網站與報告的用詞統一：「規則掃描」改叫「普通健檢」、「AI 分析」改叫「AI 健檢」
 ### 變更

@@ -8,3 +8,4 @@ psql -qX -v ON_ERROR_STOP=1 -d $DB -f tests/supabase_stub.sql
 # 照檔名順序跑全部 migration（不要手寫清單：新增的 migration 忘了加進來，測試就等於沒驗到它）
 for f in migrations/*.sql; do psql -qX -v ON_ERROR_STOP=1 -d $DB -f "$f"; done
 psql -qX -v ON_ERROR_STOP=1 -d $DB -tA -f tests/rls_test.sql
+psql -qX -v ON_ERROR_STOP=1 -d $DB -tA -f tests/ai_testers_test.sql

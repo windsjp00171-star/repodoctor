@@ -90,7 +90,7 @@ GLOBAL_SCANS_PER_DAY = 150          # 全站每天的健檢上限（保護 GitHu
 AUTO_SCAN_EVERY_HOURS = 24          # 自動健檢：同一個 repo 最多多久一次（有新 commit 才會跑）
 
 # ── AI 分析誰能用（還沒串金流，AI 的錢是站長出的）──
-# 名單放在環境變數 AI_ALLOWLIST（GitHub 帳號，逗號分隔）。沒設＝沒有人能在網站上用 AI；設成 * ＝所有人。
+# 名單有兩份，任一份有就可以用：網站管理頁的 ai_testers 表，和環境變數 AI_ALLOWLIST（GitHub 帳號，逗號分隔）。沒設＝沒有人能在網站上用 AI；設成 * ＝所有人。
 # 其他人想用 AI：用自己的金鑰在自己電腦跑開源的健檢引擎（python -m cli），金鑰不經過我們。
 AI_SCANS_PER_USER_PER_30_DAYS = 20  # 受邀的人也有上限，避免一個人把額度用完
 AI_SCANS_GLOBAL_PER_30_DAYS = 100   # 全站 AI 健檢上限：Anthropic 帳戶就算還有錢，也不會一次被用光

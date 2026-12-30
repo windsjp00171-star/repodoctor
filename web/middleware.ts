@@ -2,7 +2,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/dashboard", "/scans", "/github", "/account"];
+const PROTECTED = ["/dashboard", "/scans", "/github", "/account", "/admin"];
 
 const REQUIRED_ENV = {
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -37,6 +37,11 @@ export async function middleware(request: NextRequest) {
     url.pathname = "/login";
     url.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
     return NextResponse.redirect(url);
+  }
+  // 管理頁：不是管理員就當作沒有這一頁（查詢失敗也一樣擋下）
+  if (path === "/admin" || path.startsWith("/admin/")) {
+    const { data: isAdmin } = await supabase.rpc("is_admin");
+    if (isAdmin !== true) return NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
   }
   return response;
 }
