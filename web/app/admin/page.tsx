@@ -1,14 +1,20 @@
 import Link from "next/link";
+import { AiSpend } from "@/components/AiSpend";
 import { AiTesters } from "@/components/AiTesters";
 import { copy } from "@/lib/copy";
+import { monthStart } from "@/lib/spend";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-// 誰能進來由 middleware.ts 擋；就算繞過，資料庫的 RLS 也不會給名單。
+// 誰能進來由 middleware.ts 擋；就算繞過，資料庫的 RLS 也不會給名單和花費。
 export default async function Admin() {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("ai_testers").select("github_login, created_at").order("created_at", { ascending: false });
+  const now = Date.now();
+  const [{ data, error }, spend] = await Promise.all([
+    supabase.from("ai_testers").select("github_login, created_at").order("created_at", { ascending: false }),
+    supabase.from("ai_spend").select("created_at, free, twd", { count: "exact" }).gte("created_at", monthStart(now)).order("created_at", { ascending: false }),
+  ]);
   const a = copy.admin;
   return (
     <>
@@ -19,6 +25,8 @@ export default async function Admin() {
         </div>
         <Link href="/dashboard" className="text-sm text-muted hover:text-text">{a.back}</Link>
       </header>
+      <AiSpend rows={spend.error ? null : spend.data} partial={(spend.count ?? 0) > (spend.data?.length ?? 0)} now={now} />
+      <h2 className="text-lg font-bold">{a.testers}</h2>
       <p className="text-muted">{a.lead}</p>
       {/* 讀不到不可以顯示成「名單是空的」 */}
       {error ? (

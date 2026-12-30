@@ -188,12 +188,13 @@
 - 每個帳號免費試用一次（`worker/config.py` 的 `AI_FREE_TRIAL`）；AI 沒檢查完會自動退回
 - 試用＋受邀的人，全站每天最多花 NT$60（`FREE_AI_TWD_PER_DAY`，台灣時間 0 點重算），額滿改跑普通健檢；付費的不受限制
 - 花費記在 `ai_spend`：先在 SQL Editor 執行 `supabase/migrations/012_ai_spend.sql`，沒有這張表時免費的 AI 一律不跑
-- 看最近每天花多少：
+- 看今天和這個月花多少：右上角「管理後台」（`/admin`），要先執行 `supabase/migrations/013_admin_reads_spend.sql`。真實餘額按裡面的連結到 Anthropic 看
+- 想看每一天的明細：
   ```sql
   select (created_at at time zone 'Asia/Taipei')::date as day, free, count(*), sum(twd)
   from public.ai_spend group by 1, 2 order by 1 desc, 2;
   ```
-- **平常用網站加人**：用管理員帳號登入 → 右上角「受邀名單」（`/admin`），新增、移除都在那裡，下一次健檢就生效
+- **平常用網站加人**：用管理員帳號登入 → 右上角「管理後台」（`/admin`），新增、移除都在那裡，下一次健檢就生效
 - 第一次設定管理員：先跑 `supabase/migrations/010_ai_testers.sql`，再到 SQL Editor 執行（帳號換成你的，全部小寫）：
   ```sql
   insert into public.app_admins (user_id)

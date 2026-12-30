@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### 管理後台看 AI 花費
+- `/admin` 最上面新增「AI 花費」：今天與這個月各花多少、幾次，免費和付費分開，附 Anthropic 帳單頁連結看真實餘額；頁面改名「管理後台」
+- 新增 `supabase/migrations/013_admin_reads_spend.sql`：管理員可以讀（不能改）`ai_spend`，要先在 SQL Editor 執行
 ### 和國外同類服務的比較頁
 - 新增 `/compare`：列出 5 個國外服務的公開價格（附台幣換算）、免費內容、檢查對象、修復指令與複檢，也寫明一次 AI 健檢包含什麼、什麼情況別家更適合；附官網連結與查詢日期。資料集中在 `web/lib/rivals.ts`
 ### 免費試用 AI 健檢、每日花費上限、次數用完的提示
