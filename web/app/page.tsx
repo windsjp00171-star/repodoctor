@@ -3,6 +3,7 @@ import { CompareTable } from "@/components/CompareTable";
 import { HeroSheet } from "@/components/HeroSheet";
 import { Prescription } from "@/components/Prescription";
 import { QuickScanForm } from "@/components/QuickScanForm";
+import { RivalsTable } from "@/components/RivalsTable";
 import { copy } from "@/lib/copy";
 import { demoReport } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/server";
@@ -81,6 +82,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
         </ol>
       </section>
       <CompareTable />
+      <RivalsTable />
       <section id="coverage" className="flex scroll-mt-6 flex-col gap-6">
         <h2 className={H2}>{copy.landing.coverageTitle}</h2>
         <div className="grid gap-8 md:grid-cols-3">
