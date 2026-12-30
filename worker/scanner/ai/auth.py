@@ -507,7 +507,7 @@ def verify(findings: list[Finding], ctx_text: str, units: list[Unit], ai: AIClie
             prompt += u.full + "\n\n"
             room -= len(u.full) + 2
     try:
-        data = ai.ask("auth_verify", VERIFY_SYSTEM, prompt, VERIFY_SCHEMA)
+        data = ai.ask("auth_verify", VERIFY_SYSTEM, prompt, VERIFY_SCHEMA, reserve_twd=config.LATER_CHECKS_RESERVE_TWD)
     except AICheckError as e:
         for f in targets:
             if f.severity == "critical":

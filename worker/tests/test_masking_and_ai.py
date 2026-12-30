@@ -183,6 +183,40 @@ def test_groq_checks_respect_smaller_input_limit():
         AIClient(Masker(), dry_run=True).ask("drift", "sys", "x" * (config.max_input_chars("drift") + 1), {})
 
 
+def _route(monkeypatch, tmp_path, spec, groq_fails=False, keys=("GROQ_API_KEY", "ANTHROPIC_API_KEY")):
+    """跑一次規範落差，回傳 (依序用了哪幾個設定, 完成狀態)。"""
+    from scanner.ai import drift
+    from scanner.files import load_project
+    for k in ("GROQ_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(k, "test-" + "x" * 10) if k in keys else monkeypatch.delenv(k, raising=False)
+    (tmp_path / "CLAUDE.md").write_text(spec, encoding="utf-8")
+    used = []
+
+    def ask(self, check, *a, **k):
+        used.append(check)
+        if check == "drift" and groq_fails:
+            raise AICheckError("Groq API 錯誤（HTTP 500）")
+        return {"rules": []}
+    monkeypatch.setattr(AIClient, "ask", ask)
+    _, cov = drift.run(load_project(tmp_path), AIClient(Masker()), Masker())
+    return used, cov["status"]
+
+
+def test_free_provider_first_paid_only_when_needed(monkeypatch, tmp_path):
+    small, chinese = "只在 db.py 建立連線", "規範" * 3000      # 6,000 個中文字：字元數沒超過，token 超過
+    assert _route(monkeypatch, tmp_path, small) == (["drift"], "done")
+    assert _route(monkeypatch, tmp_path, small, groq_fails=True) == (["drift", "drift_large"], "done")
+    assert _route(monkeypatch, tmp_path, chinese) == (["drift_large"], "done")   # 回歸：送 Groq 一定被拒絕（HTTP 413）
+    assert _route(monkeypatch, tmp_path, small, keys=("ANTHROPIC_API_KEY",)) == (["drift_large"], "done")
+    assert _route(monkeypatch, tmp_path, small, groq_fails=True, keys=("GROQ_API_KEY",)) == (["drift"], "failed")
+
+
+def test_haiku_calls_stay_under_long_prompt_price():
+    import config
+    for check in ("duplication_large", "drift_large"):
+        assert config.max_input_chars(check) < config.HAIKU_LONG_PROMPT_TOKENS
+
+
 def test_check_ai_uses_each_providers_own_model_and_tests_both(monkeypatch, capsys):
     """回歸：曾經拿 Groq 的模型名稱去問 Anthropic（HTTP 404），而且 Anthropic 一失敗 Groq 就沒測到。"""
     import anthropic
