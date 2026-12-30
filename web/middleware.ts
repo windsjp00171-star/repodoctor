@@ -41,7 +41,11 @@ export async function middleware(request: NextRequest) {
   // 管理頁：不是管理員就當作沒有這一頁（查詢失敗也一樣擋下）
   if (path === "/admin" || path.startsWith("/admin/")) {
     const { data: isAdmin } = await supabase.rpc("is_admin");
-    if (isAdmin !== true) return NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
+    if (isAdmin !== true) {
+      const notFound = NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
+      response.cookies.getAll().forEach((c) => notFound.cookies.set(c));   // 剛換新的登入憑證要帶上，不然會被登出
+      return notFound;
+    }
   }
   return response;
 }
