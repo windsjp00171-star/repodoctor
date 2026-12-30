@@ -121,21 +121,30 @@ def _ai_delivered(report: dict) -> bool:
     return auth not in ("skipped", "failed") and report["token_usage"]["total"]["output_tokens"] > 0
 
 
-def _fail(scan_id: str, msg: str):
+def _fail(scan_id: str, msg: str, reason: str | None = None):
+    """reason：給網站判斷要不要多顯示提示的代號（daily_limit＝免費次數用完，可以改用買的）。"""
     _release_credit(scan_id)
-    supabase.table("scans").update({"status": "failed", "error": msg, "finished_at": _now()}).eq("id", scan_id).execute()
+    row = {"status": "failed", "error": msg, "finished_at": _now(), **({"meta": {"reason": reason}} if reason else {})}
+    supabase.table("scans").update(row).eq("id", scan_id).execute()
+
+
+def _today() -> str:
+    """台灣時間今天 0 點。每日上限都從這裡算起，「明天再來」才會是真的。"""
+    return datetime.now(timezone(timedelta(hours=8))).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+
+def _days_ago(days: int) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
 
 
 def _over_quota(user_id: str, scan_id: str) -> bool:
-    since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     n = supabase.table("scans").select("id", count="exact").eq("user_id", user_id) \
-        .in_("status", ["running", "done"]).gte("created_at", since).neq("id", scan_id) \
+        .in_("status", ["running", "done"]).gte("created_at", _today()).neq("id", scan_id) \
         .eq("triggered_by", "manual").execute().count or 0   # 自動健檢另有上限（每個 repo 一天一次），不吃掉手動的次數
     return n >= config.DAILY_SCANS_PER_USER
 
 
-def _count_scans(since_days: int, scan_id: str, user_id: str | None = None, ai_only: bool = False) -> int:
-    since = (datetime.now(timezone.utc) - timedelta(days=since_days)).isoformat()
+def _count_scans(since: str, scan_id: str, user_id: str | None = None, ai_only: bool = False) -> int:
     q = supabase.table("scans").select("id", count="exact").in_("status", ["running", "done"]) \
         .gte("created_at", since).neq("id", scan_id)
     if user_id:
@@ -176,10 +185,49 @@ def _is_tester(scan: dict) -> bool:
     return login in allow or _is_invited(login)
 
 
+def _free_ai_full(scan: dict) -> str | None:
+    """免費的 AI 健檢（試用＋受邀）現在還有沒有名額。有就回 None，沒有就回原因。"""
+    if _count_scans(_days_ago(30), scan["id"], ai_only=True) >= config.AI_SCANS_GLOBAL_PER_30_DAYS:
+        return "最近 30 天全站的免費 AI 健檢名額已滿，過幾天再試"
+    try:
+        rows = supabase.table("ai_spend").select("twd").eq("free", True).gte("created_at", _today()).execute().data
+    except Exception:
+        # 讀不到就不知道花了多少：寧可擋下免費的，也不要沒有上限
+        log.exception("read ai_spend failed")
+        return "免費的 AI 健檢暫時不能用，請稍後再試"
+    if sum(float(r["twd"]) for r in rows or []) + config.MAX_COST_TWD_PER_SCAN > config.FREE_AI_TWD_PER_DAY:
+        return "今天全站的免費 AI 健檢名額已滿，明天再試"
+    return None
+
+
+def _reserve_spend(free: bool) -> str | None:
+    """AI 開始前先記一筆單次上限的花費，回傳這筆的 id；記不進去回 None。
+    先記再跑：主機中途被關掉時這筆會留著，不會漏算。"""
+    try:
+        return supabase.table("ai_spend").insert({"free": free, "twd": config.MAX_COST_TWD_PER_SCAN}).execute().data[0]["id"]
+    except Exception:
+        log.exception("reserve ai_spend failed")
+        return None
+
+
+def _settle_spend(spend_id: str | None, twd: float):
+    """改成實際花費。失敗就留著單次上限的金額（只會多算，不會少算）。"""
+    if not spend_id:
+        return
+    try:
+        supabase.table("ai_spend").update({"twd": twd}).eq("id", spend_id).execute()
+    except Exception:
+        log.exception("settle ai_spend %s failed", spend_id)
+
+
 def _trial_allowed(scan: dict) -> bool:
     """這次可不可以用「首次免費」：開放了、不是受邀的人（他們本來就不用），而且全站名額還沒滿。"""
-    return (config.AI_FREE_TRIAL and not _is_tester(scan)
-            and _count_scans(30, scan["id"], ai_only=True) < config.AI_SCANS_GLOBAL_PER_30_DAYS)
+    return config.AI_FREE_TRIAL and not _is_tester(scan) and _free_ai_full(scan) is None
+
+
+def _trial_unused(user_id: str) -> bool:
+    rows = supabase.table("profiles").select("ai_trial_used_at").eq("id", user_id).execute().data
+    return bool(rows) and rows[0]["ai_trial_used_at"] is None
 
 
 def ai_decision(scan: dict) -> tuple[bool, str | None]:
@@ -190,11 +238,17 @@ def ai_decision(scan: dict) -> tuple[bool, str | None]:
     if not _has_ai_key():
         return False, "AI 健檢還沒開放，這次只跑普通健檢"
     if not _is_tester(scan):
+        if config.AI_FREE_TRIAL:
+            full = _free_ai_full(scan)
+            if full and _trial_unused(scan["user_id"]):
+                return False, f"{full}。這次只跑普通健檢，你的免費 AI 健檢還留著"
+            return False, "你的免費 AI 健檢已經用過了，這次只跑普通健檢"
         return False, "AI 健檢目前只開放給受邀的測試者，這次只跑普通健檢。想用 AI，可以用自己的金鑰在自己電腦跑開源的健檢引擎"
-    if _count_scans(30, scan["id"], scan["user_id"], ai_only=True) >= config.AI_SCANS_PER_USER_PER_30_DAYS:
+    if _count_scans(_days_ago(30), scan["id"], scan["user_id"], ai_only=True) >= config.AI_SCANS_PER_USER_PER_30_DAYS:
         return False, f"你最近 30 天的 AI 健檢次數已用完（{config.AI_SCANS_PER_USER_PER_30_DAYS} 次），這次只跑普通健檢"
-    if _count_scans(30, scan["id"], ai_only=True) >= config.AI_SCANS_GLOBAL_PER_30_DAYS:
-        return False, "本月全站的 AI 健檢名額已滿，這次只跑普通健檢"
+    full = _free_ai_full(scan)
+    if full:
+        return False, f"{full}。這次只跑普通健檢"
     return True, None
 
 
@@ -206,13 +260,21 @@ def process_scan(scan: dict):
     if not (repo["user_id"] == scan["user_id"] == inst["user_id"] and inst["status"] == "active"):
         return _fail(scan_id, "這個 repo 不屬於你，或 GitHub App 安裝還沒驗證")
     auto = scan.get("triggered_by") == "auto"
-    credit = _claim_credit(scan_id, _trial_allowed(scan)) if scan.get("use_ai") and _has_ai_key() else None
+    limit = None   # 今天的免費次數用完了沒
+    if not auto and _over_quota(scan["user_id"], scan_id):
+        limit = f"今天的免費健檢次數用完了（每天 {config.DAILY_SCANS_PER_USER} 次），明天免費再來"
+    elif _count_scans(_today(), scan_id) >= config.GLOBAL_SCANS_PER_DAY:
+        limit = "今天全站的免費健檢名額已滿，明天免費再來"
+    # 次數用完時不可以動用試用：不然剛付錢的人會先扣到試用，然後照樣被擋下
+    credit = _claim_credit(scan_id, limit is None and _trial_allowed(scan)) if scan.get("use_ai") and _has_ai_key() else None
     paid = credit in ("paid", "recheck")   # 付費的健檢不受免費次數的限制
-    if not auto and not paid and _over_quota(scan["user_id"], scan_id):
-        return _fail(scan_id, f"今天的健檢次數已用完（每天 {config.DAILY_SCANS_PER_USER} 次），明天再試")
-    if not paid and _count_scans(1, scan_id) >= config.GLOBAL_SCANS_PER_DAY:
-        return _fail(scan_id, "今天全站的健檢名額已滿，明天再試")
+    if limit and not paid:
+        return _fail(scan_id, limit, reason="daily_limit")
     use_ai, ai_off_note = (True, None) if credit else ai_decision(scan)
+    spend_id = _reserve_spend(free=not paid) if use_ai else None
+    if use_ai and not paid and not spend_id:   # 記不了帳就不跑免費的 AI；付費的照跑
+        _release_credit(scan_id)
+        credit, use_ai, ai_off_note = None, False, "免費的 AI 健檢暫時不能用，這次只跑普通健檢，免費的次數沒有用掉"
     if scan.get("use_ai") and not use_ai:
         # 沒跑 AI 的就不要算進 AI 名額
         supabase.table("scans").update({"use_ai": False}).eq("id", scan_id).execute()
@@ -234,10 +296,12 @@ def process_scan(scan: dict):
         report = run_scan(workdir + "/repo", use_ai=use_ai, on_progress=on_progress,
                           project_name=repo["full_name"],
                           ai_off_note=ai_off_note or ("自動健檢只跑普通健檢" if auto else "這次沒有勾選 AI 健檢"))
+        _settle_spend(spend_id, report["token_usage"]["total"]["cost_twd"] if spend_id else 0)
     except github_app.GitHubError as e:
+        _settle_spend(spend_id, 0)   # 還沒下載到程式，AI 沒有跑
         return _fail(scan_id, str(e))
     except Exception:
-        log.exception("scan %s crashed", scan_id)
+        log.exception("scan %s crashed", scan_id)   # 不知道 AI 花了多少，帳上留單次上限
         return _fail(scan_id, "健檢引擎發生錯誤，我們會查原因")
     finally:
         shutil.rmtree(workdir, ignore_errors=True)   # 掃完立刻刪除程式碼（SPEC 隱私原則）

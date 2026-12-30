@@ -26,6 +26,7 @@ Claude Code 的修復指令。**只讀不寫**——不改使用者的程式、�
 - GitHub token 只放在 git 的 http header，不放進 clone 網址（不會寫進 `.git/config` 或錯誤訊息）。
 - **只有綠界伺服器的通知（簽章、商店代號、金額都對）能開通訂單**；瀏覽器跳回來的結果一律不相信。綠界金鑰與售價只放 Supabase secrets。
 - AI 健檢的次數由 worker 扣（`claim_ai_credit`）、失敗就退（`release_ai_credit`）；網站上的剩餘次數只是顯示。
+- 免費的 AI 健檢（試用＋受邀）有全站每日花費上限，帳記在 `ai_spend`：開始前先記單次上限、做完改成實際花費，記不了或讀不到就不跑免費的。不可以改成加總 `scans`（刪帳號就會少算）。
 - 欄位層級權限寫在 migration 裡；`supabase/tests/run.sh` 用一般 Postgres 驗 RLS，改 migration 要跑。
 - 沒登入的人只能透過 security definer 函式碰資料：`badge_status`（只回分數）、`request_quick_scan`／`quick_scan_status`（免登入秒檢）。新增這類函式要寫 RLS 測試證明它不會多給。
 

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { copy } from "@/lib/copy";
 import { RETENTION_DAYS } from "@/lib/legal";
 import { motion } from "@/lib/motion";
+import { AI_ON_SALE } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
 import type { Previous } from "@/lib/improve";
 import { type Finding, type ScanRow, toReport } from "@/lib/types";
@@ -69,11 +70,19 @@ export function ScanView({ initial, repoName, initialFindings }: { initial: Scan
   if (scan.status === "done" && (findings.length || !scan.found || expired))
     return <ReportView report={toReport(scan, findings)} previous={previous} onRescan={rescan} expired={expired} repoId={scan.repo_id}
       receipt={{ mode: "app", startedAt: scan.started_at ?? null, finishedAt: scan.finished_at, calls: scan.token_usage?.calls ?? [] }} />;
+  // 今天的免費次數用完：不是健檢壞掉，不要用紅字的「健檢失敗」嚇人
+  const limited = scan.meta?.reason === "daily_limit";
   if (scan.status === "failed")
     return (
       <section className="sheet flex flex-col gap-3 px-4 py-6 sm:px-10 sm:py-9">
-        <h1 className="font-serif text-3xl font-black text-critical">{copy.scanning.failed}</h1>
-        <p>{scan.error ?? copy.errors.workerFailed}</p>
+        <h1 className={`font-serif text-3xl font-black ${limited ? "" : "text-critical"}`}>{limited ? copy.scanning.limited : copy.scanning.failed}</h1>
+        <p>{scan.error ?? copy.errors.workerFailed}{limited && "。"}</p>
+        {limited && AI_ON_SALE && (
+          <>
+            <p>{copy.scanning.buyInstead}</p>
+            <Link href="/dashboard" className="self-start rounded-md bg-primary px-5 py-3 font-bold text-surface transition hover:brightness-110">{copy.scanning.buyLink}</Link>
+          </>
+        )}
         <Link href="/dashboard" className="text-primary">← {copy.report.back}</Link>
       </section>
     );

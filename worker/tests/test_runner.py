@@ -284,7 +284,7 @@ class CountQuery(FakeQuery):
         return type("R", (), {"data": [], "count": self.counts.get(key, 0)})()
 
 
-def _ai_env(monkeypatch, allow, counts=None, invited=()):
+def _ai_env(monkeypatch, allow, counts=None, invited=(), spent=(), trial_used="2026-12-01"):
     monkeypatch.setenv("GROQ_API_KEY", "test-" + "y" * 10)
     if allow is None:
         monkeypatch.delenv("AI_ALLOWLIST", raising=False)
@@ -298,6 +298,12 @@ def _ai_env(monkeypatch, allow, counts=None, invited=()):
                 if invited is None:
                     raise RuntimeError("relation ai_testers does not exist")
                 return InvitedRows(invited)
+            if name == "ai_spend":
+                if spent is None:
+                    raise RuntimeError("relation ai_spend does not exist")
+                return FakeQuery([{"twd": x} for x in spent])
+            if name == "profiles":
+                return FakeQuery([{"ai_trial_used_at": trial_used}])
             return CountQuery(counts or {})
     monkeypatch.setattr(runner, "supabase", DB())
 
@@ -320,6 +326,7 @@ SCAN = {"id": "s1", "user_id": "user-1", "use_ai": True}
 
 
 def test_ai_is_closed_when_no_allowlist(monkeypatch):
+    monkeypatch.setattr("config.AI_FREE_TRIAL", False)
     _ai_env(monkeypatch, None)
     ok, note = runner.ai_decision(SCAN)
     assert not ok and "受邀" in note
@@ -331,6 +338,7 @@ def test_ai_for_invited_login_case_insensitive(monkeypatch):
 
 
 def test_uninvited_user_gets_rules_only_with_reason(monkeypatch):
+    monkeypatch.setattr("config.AI_FREE_TRIAL", False)
     _ai_env(monkeypatch, "someone-else")
     ok, note = runner.ai_decision(SCAN)
     assert not ok and "自己的金鑰" in note
@@ -518,6 +526,10 @@ class _Q:
         self.op, self.payload = "insert", p
         return self
 
+    def update(self, p):
+        self.op, self.payload = "update", p
+        return self
+
     def execute(self):
         self.db.calls.append((self.name, self.op, self.payload, self.args))
         data, count = self.db.answer(self.name, self.op, self.args)
@@ -626,11 +638,19 @@ class _RpcError(Exception):
     code = "PGRST202"
 
 
-def _credit_run(monkeypatch, credit, *, auth="done", tokens=5, over_quota=False, invited=False, crash=None, use_ai=True):
+def _credit_run(monkeypatch, credit, *, auth="done", tokens=5, over_quota=False, invited=False, crash=None, use_ai=True, spend_ok=True, spends=None):
     """跑一次健檢，回傳 (呼叫過的額度函式, 有沒有跑 AI, 失敗訊息, 存進去的報告)。"""
     repo = {"id": "repo-1", "user_id": "u", "full_name": "me/app", "last_scan_id": None,
             "installations": {"user_id": "u", "status": "active", "github_installation_id": 1}}
-    db = _DB(lambda t, op, a: (repo, None) if t == "repos" else ([], 0))
+    def answer(t, op, a):
+        if t == "ai_spend" and op in ("insert", "update"):
+            if not spend_ok:
+                raise RuntimeError("ai_spend is down")
+            if spends is not None:
+                spends.append(db.calls[-1][2])
+            return [{"id": "sp1"}], None
+        return (repo, None) if t == "repos" else ([], 0)
+    db = _DB(answer)
     rpcs, ran, saved = [], [], []
 
     def rpc(name, params):
@@ -639,7 +659,9 @@ def _credit_run(monkeypatch, credit, *, auth="done", tokens=5, over_quota=False,
         def execute():
             if isinstance(credit, Exception):
                 raise credit
-            return type("R", (), {"data": credit if name == "claim_ai_credit" else None})()
+            # 跟資料庫一樣：不准用試用時，不會回傳 trial
+            got = None if credit == "trial" and not params.get("p_allow_trial") else credit
+            return type("R", (), {"data": got if name == "claim_ai_credit" else None})()
         return type("Q", (), {"execute": staticmethod(execute)})()
     db.rpc = rpc
 
@@ -648,7 +670,7 @@ def _credit_run(monkeypatch, credit, *, auth="done", tokens=5, over_quota=False,
         if crash:
             raise crash
         return {"findings": [], "coverage": {"auth": {"status": auth, "note": "原因"}},
-                "token_usage": {"total": {"output_tokens": tokens}}}
+                "token_usage": {"total": {"output_tokens": tokens, "cost_twd": 3.5}}}
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-" + "y" * 10)
     monkeypatch.setattr(runner, "supabase", db)
     monkeypatch.setattr(runner, "_is_tester", lambda s: invited)
@@ -659,7 +681,7 @@ def _credit_run(monkeypatch, credit, *, auth="done", tokens=5, over_quota=False,
     monkeypatch.setattr(runner, "_save_results", lambda *a, **k: saved.append(a[3]))
     failed = []
     real_fail = runner._fail
-    monkeypatch.setattr(runner, "_fail", lambda sid, msg: (failed.append(msg), real_fail(sid, msg)))
+    monkeypatch.setattr(runner, "_fail", lambda sid, msg, **k: (failed.append(msg), real_fail(sid, msg, **k)))
     runner.process_scan({"id": "s1", "repo_id": "repo-1", "user_id": "u", "use_ai": use_ai, "triggered_by": "manual"})
     return [n for n, _ in rpcs], ran, failed, saved
 
@@ -671,9 +693,76 @@ def test_paid_credit_runs_ai_without_invitation_and_ignores_free_quota(monkeypat
     assert rpcs == ["claim_ai_credit"]                    # 有做到就不退
 
 
-def test_free_trial_still_obeys_daily_quota_and_is_returned(monkeypatch):
-    rpcs, ran, failed, _ = _credit_run(monkeypatch, "trial", over_quota=True)
-    assert not ran and "次數已用完" in failed[0] and "release_ai_credit" in rpcs
+def test_free_trial_still_obeys_daily_quota_and_is_not_used_up(monkeypatch):
+    # _credit_run 的假資料庫會照 p_allow_trial 決定給不給試用：這裡沒給，才會走到「次數用完」
+    _, ran, failed, _ = _credit_run(monkeypatch, "trial", over_quota=True)
+    assert not ran and "明天免費再來" in failed[0]
+    updates = [c[2] for c in runner.supabase.calls if c[0] == "scans" and c[1] == "update"]
+    assert updates[-1]["meta"] == {"reason": "daily_limit"}              # 網站靠這個顯示「或買一次」
+
+
+def test_free_trial_runs_ai(monkeypatch):
+    _, ran, failed, _ = _credit_run(monkeypatch, "trial")
+    assert ran == [True] and not failed
+
+
+# ── 免費 AI 的每日花費上限 ──
+
+@pytest.mark.parametrize("credit,free", [("trial", True), ("paid", False), ("recheck", False)])
+def test_ai_spend_is_reserved_before_and_settled_after(monkeypatch, credit, free):
+    import config
+    spends = []
+    _credit_run(monkeypatch, credit, spends=spends)
+    assert spends == [{"free": free, "twd": config.MAX_COST_TWD_PER_SCAN}, {"twd": 3.5}]
+
+
+def test_rules_only_scan_records_no_spend(monkeypatch):
+    spends = []
+    _credit_run(monkeypatch, None, use_ai=False, spends=spends)
+    assert spends == []
+
+
+def test_crashed_ai_scan_keeps_the_reserved_amount(monkeypatch):
+    spends = []
+    _credit_run(monkeypatch, "trial", crash=RuntimeError("boom"), spends=spends)
+    assert len(spends) == 1                              # 不知道花了多少：只多算，不少算
+    spends.clear()
+    _credit_run(monkeypatch, "trial", crash=github_app.GitHubError("下載失敗"), spends=spends)
+    assert spends[-1] == {"twd": 0}                      # 沒下載到就沒有花錢
+
+
+def test_when_spend_cannot_be_recorded_only_paid_ai_runs(monkeypatch):
+    rpcs, ran, _, _ = _credit_run(monkeypatch, "trial", spend_ok=False)
+    assert ran == [False] and rpcs[-1] == "release_ai_credit"
+    assert _credit_run(monkeypatch, "paid", spend_ok=False)[1] == [True]
+
+
+def test_daily_free_ai_budget(monkeypatch):
+    import config
+    room = config.FREE_AI_TWD_PER_DAY - config.MAX_COST_TWD_PER_SCAN
+    _ai_env(monkeypatch, None, spent=[room], trial_used=None)
+    assert runner._trial_allowed(SCAN) is True           # 剛好還夠做一次
+    _ai_env(monkeypatch, None, spent=["0.01", room], trial_used=None)    # 資料庫的 numeric 可能是字串
+    assert runner._trial_allowed(SCAN) is False
+    ok, note = runner.ai_decision(SCAN)
+    assert not ok and "明天" in note and "還留著" in note
+    _ai_env(monkeypatch, "me", spent=[room + 1])         # 受邀的人花的也是站長的錢
+    assert runner.ai_decision(SCAN)[0] is False
+    _ai_env(monkeypatch, None, spent=None, trial_used=None)              # 讀不到帳就不跑免費的
+    assert runner._trial_allowed(SCAN) is False
+
+
+def test_used_trial_is_explained_even_when_budget_is_full(monkeypatch):
+    for spent in ((), (999,)):
+        _ai_env(monkeypatch, None, spent=spent)
+        assert "已經用過" in runner.ai_decision(SCAN)[1]
+
+
+def test_daily_limits_restart_at_taiwan_midnight():
+    from datetime import datetime, timedelta, timezone
+    t = datetime.fromisoformat(runner._today())
+    assert t.utcoffset() == timedelta(hours=8) and (t.hour, t.minute, t.second) == (0, 0, 0)
+    assert timedelta(0) <= datetime.now(timezone.utc) - t < timedelta(days=1)
 
 
 def test_no_credit_falls_back_to_rules_only(monkeypatch):
@@ -708,8 +797,10 @@ def test_unreadable_credit_is_an_error_not_a_silent_downgrade(monkeypatch):
         _credit_run(monkeypatch, RuntimeError("timeout"))
 
 
-def test_free_trial_is_closed_until_launch(monkeypatch):
+def test_free_trial_switch_and_30_day_cap(monkeypatch):
     import config
+    _ai_env(monkeypatch, None)
+    monkeypatch.setattr(config, "AI_FREE_TRIAL", False)
     monkeypatch.setattr(runner, "_is_tester", lambda s: False)
     monkeypatch.setattr(runner, "_count_scans", lambda *a, **k: 0)
     assert runner._trial_allowed(SCAN) is False

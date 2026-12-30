@@ -31,7 +31,7 @@ export interface ScanRow {
   category_scores: Record<string, number | null> | null;
   summary: Record<Severity, number> | null;
   coverage: Record<string, { status: string; note: string; ignored?: string[] }> | null;
-  meta: { project: string; files_scanned: number; languages: string[] } | null;
+  meta: { project: string; files_scanned: number; languages: string[]; reason?: string } | null;   // 失敗時只有 reason（worker 的 _fail）
   token_usage: {
     total: { input_tokens: number; output_tokens: number; cost_usd: number; cost_twd: number };
     calls?: { provider?: string; model?: string; input_tokens?: number; output_tokens?: number }[];

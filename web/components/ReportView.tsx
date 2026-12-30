@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { batchFixPrompt, copy, scoreContext } from "@/lib/copy";
 import { type Previous, rulesOnly } from "@/lib/improve";
 import type { Receipt } from "@/lib/receipt";
-import { CONTACT_URL } from "@/lib/legal";
 import type { Report, Severity } from "@/lib/types";
 import { BadgePanel } from "./BadgePanel";
 import { CopyButton } from "./CopyButton";
@@ -121,7 +120,7 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
         {aiSkipped && (
           <p className="mt-4 text-xs text-muted">
             {copy.report.needsAi}：{quick ? copy.report.aiQuick : copy.report.aiInvite}{" "}
-            <a href={CONTACT_URL} target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">{copy.report.aiAsk}</a>
+            <Link href="/pricing" className="text-primary underline-offset-4 hover:underline">{copy.report.aiAsk}</Link>
           </p>
         )}
       </article>

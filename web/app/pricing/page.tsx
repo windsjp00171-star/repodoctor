@@ -36,6 +36,7 @@ export default function Pricing() {
             {!AI_ON_SALE && AI_PRICE && <span className="text-base text-high">{p.soon}</span>}
           </p>
           {AI_PRICE && AI_LATER_PRICE && <p className="mt-1 text-sm text-muted">{p.later(AI_LATER_PRICE)}</p>}
+          <p className="mt-2 font-bold">{p.trial}</p>
           <Included items={p.aiItems} />
           <Link href="/#compare" className="mt-4 inline-block font-medium text-primary underline underline-offset-4">{copy.compare.link}</Link>
         </div>

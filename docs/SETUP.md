@@ -181,10 +181,18 @@
 
 **Anthropic（登入與權限）**
 1. https://console.anthropic.com → API Keys → Create Key（名字 `repodoctor`），複製 `sk-ant-...`
-2. **先設花費上限**（防止意外燒錢）：Console → Settings → **Limits** → 設每月上限，例如 US$10
+2. **先設花費上限**（防止意外燒錢）：Console → Settings → **Limits** → 設每月上限。免費的每天最多 NT$60，一個月約 US$56，再加上付費的用量；設太低的話，付費的 AI 健檢也會失敗（次數會退回）
 3. 放進 GitHub secrets，Name：`ANTHROPIC_API_KEY`
 
-**誰能用 AI（還沒串金流，AI 的錢是你出的）**
+**誰能用 AI（免費試用與受邀的人，AI 的錢是你出的）**
+- 每個帳號免費試用一次（`worker/config.py` 的 `AI_FREE_TRIAL`）；AI 沒檢查完會自動退回
+- 試用＋受邀的人，全站每天最多花 NT$60（`FREE_AI_TWD_PER_DAY`，台灣時間 0 點重算），額滿改跑普通健檢；付費的不受限制
+- 花費記在 `ai_spend`：先在 SQL Editor 執行 `supabase/migrations/012_ai_spend.sql`，沒有這張表時免費的 AI 一律不跑
+- 看最近每天花多少：
+  ```sql
+  select (created_at at time zone 'Asia/Taipei')::date as day, free, count(*), sum(twd)
+  from public.ai_spend group by 1, 2 order by 1 desc, 2;
+  ```
 - **平常用網站加人**：用管理員帳號登入 → 右上角「受邀名單」（`/admin`），新增、移除都在那裡，下一次健檢就生效
 - 第一次設定管理員：先跑 `supabase/migrations/010_ai_testers.sql`，再到 SQL Editor 執行（帳號換成你的，全部小寫）：
   ```sql
@@ -194,11 +202,11 @@
   on conflict do nothing;
   ```
 - 備用：secret `AI_ALLOWLIST` 仍然有效（兩份任一份有就能用），填可以用 AI 的 GitHub 帳號，用逗號分隔，例如 `你的帳號,朋友A`
-- **兩份都沒有＝沒有人能在網站上用 AI**（勾了也只跑普通健檢，報告上寫原因）；secret 填 `*` 才是開放給所有人
+- 不在名單上的人只有一次免費試用和自己買的次數；secret 填 `*` 才是開放給所有人
 - 受邀的人也有上限：每人最近 30 天 20 次、全站 100 次（`worker/config.py`）
 - 單次健檢的 AI 花費上限約 NT$20（`MAX_COST_TWD_PER_SCAN`）；大型專案會先完整讀風險高的功能，其他只看入口和權限相關的行
 - 全站每天最多 150 次健檢（不分有沒有 AI），保護 GitHub Actions 分鐘數
-- 沒受邀的人想用 AI：用自己的金鑰在自己電腦跑 `python -m cli`（README 有寫），我們不收集別人的金鑰
+- 想多跑幾次又不想付費：用自己的金鑰在自己電腦跑 `python -m cli`（README 有寫），我們不收集別人的金鑰
 
 **測試與開啟**
 1. **測試金鑰**：Actions → `worker` → Run workflow → 勾 **「只測試 AI 金鑰」** → Run。
@@ -267,7 +275,7 @@ returning trade_no, amount, ecpay_trade_no, paid_at;
 
 - 只支援安裝在**個人帳號**上的 GitHub App；裝在組織上的會被拒絕（要另外確認你是那個組織的成員）
 - 歷史 commit 只抓最新一個（淺層 clone），所以「.env 曾經被 commit 過」這項在線上版抓不到，只有本機版抓得到
-- 每人每天最多 10 次健檢（`worker/config.py` 的 `DAILY_SCANS_PER_USER`）
+- 每人每天最多 10 次、全站每天最多 150 次健檢（`worker/config.py` 的 `DAILY_SCANS_PER_USER`、`GLOBAL_SCANS_PER_DAY`；改了要一起改 `web/lib/copy.ts` 與 `web/lib/legal.ts`，測試會核對）
 - 健檢細節保存 90 天（`worker/config.py` 的 `RETENTION_DAYS`，要改的話 `web/lib/legal.ts` 和隱私權政策也要一起改）
 - 隱私權政策與使用條款是草稿，不是法律意見；正式收費或擴大使用前建議請律師看過。聯絡方式用 Vercel 環境變數 `NEXT_PUBLIC_CONTACT_EMAIL` 或 `NEXT_PUBLIC_CONTACT_URL` 設定（都沒設就連到 GitHub 個人頁）
 - 出事時怎麼辦：見 `docs/INCIDENT.md`
