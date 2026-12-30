@@ -147,6 +147,14 @@ def test_report_never_contains_full_secret(leaky_flask):
             assert v[:4] + "…" in text, name   # 只留前 4 碼（.env 在這個假專案裡有被 commit）
 
 
+def test_long_file_fingerprint_survives_line_count_change(tmp_path):
+    """回歸：標題裡有行數，檔案多寫幾行就被當成「修好了一個、又新出現一個」。"""
+    def fp(n):
+        (tmp_path / "big.py").write_text("x = 1\n" * n)
+        return [f["fingerprint"] for f in scan(str(tmp_path), use_ai=False)["findings"] if f["rule_id"] == "hygiene.long_file"]
+    assert len(fp(1200)) == 1 and fp(1200) == fp(1300)
+
+
 def test_fingerprint_ignores_line_numbers(leaky_flask):
     before = {f["fingerprint"] for f in scan(str(leaky_flask), use_ai=False)["findings"]}
     p = leaky_flask / "config.py"

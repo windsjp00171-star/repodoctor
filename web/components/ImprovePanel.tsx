@@ -34,6 +34,7 @@ export function ImprovePanel({ report, previous, quick = false }: { report: Repo
                 {im.remaining} {p.remaining}
               </span>
             </p>
+            {p.scopeChanged && <p className="text-sm text-muted">{im.scopeChanged}</p>}
             {p.fixed.length > 0 && (
               <ul className="flex flex-col gap-1 text-sm">
                 {p.fixed.slice(0, 6).map((f, i) => (

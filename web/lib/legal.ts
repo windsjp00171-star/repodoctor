@@ -51,7 +51,7 @@ export const privacy: { title: string; lede: string; sections: Section[] } = {
         "Supabase：資料庫與登入（日本東京）。",
         "Vercel：網站主機。",
         "GitHub：登入、讀取 repo、執行健檢（GitHub Actions）。",
-        "Anthropic（Claude API）與 Groq：只有你勾選「AI 健檢」時才會使用（測試期間只開放受邀的帳號）。「登入與權限」把後端功能的程式碼、登入檢查與資料庫權限規則送 Anthropic，「重複程式」「規範落差」送 Groq；只送出挑選過的程式片段，所有疑似金鑰會先遮罩。",
+        "Anthropic（Claude API）與 Groq：只有你勾選「AI 健檢」時才會使用（測試期間只開放受邀的帳號）。「登入與權限」把後端功能的程式碼、登入檢查與資料庫權限規則送 Anthropic，「重複程式」「規範落差」先送 Groq；內容太大或 Groq 沒做完時，改送 Anthropic；只送出挑選過的程式片段，所有疑似金鑰會先遮罩。",
         "我們不會把你的資料賣給或提供給其他第三方，也不使用廣告或追蹤分析工具。",
       ],
     },

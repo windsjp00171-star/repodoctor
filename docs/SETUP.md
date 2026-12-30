@@ -167,7 +167,7 @@
 | 檢查 | 用哪一家 | 金鑰 |
 |---|---|---|
 | 登入與權限 | Anthropic Claude Sonnet（要判斷力） | `ANTHROPIC_API_KEY` |
-| 重複程式、規範落差 | Groq 免費額度（openai/gpt-oss-120b） | `GROQ_API_KEY` |
+| 重複程式、規範落差 | 先用 Groq 免費額度（openai/gpt-oss-120b）；裝不下或失敗時改用 Anthropic Claude Haiku（便宜） | `GROQ_API_KEY`、`ANTHROPIC_API_KEY` |
 
 兩把可以只放一把：沒有金鑰的那一家負責的檢查會在報告上標「略過」並寫明缺哪一把，其他照常跑。
 金鑰**只放在健檢主機那邊**（GitHub Actions secrets；改 Render 後放 Render），不會出現在網站上。
@@ -176,7 +176,7 @@
 1. https://console.groq.com → API Keys → Create API Key（名字 `repodoctor`），複製 `gsk_...`
 2. `repodoctor` repo → Settings → Secrets and variables → Actions → New repository secret
    - Name：`GROQ_API_KEY`　Secret：剛複製的 `gsk_...`
-3. 免費方案每分鐘額度很小（約 8,000 token），所以這兩項單次只送約 12,000 字；撞到上限時程式會自己等一下再試，
+3. 免費方案每分鐘額度很小（約 8,000 token），所以這兩項單次最多送約 12,000 字元（中文更少），超過就改用 Claude Haiku；撞到上限時程式會自己等一下再試，
    還是不行就在報告上寫「Groq 免費額度用完」，不會假裝沒問題
 
 **Anthropic（登入與權限）**

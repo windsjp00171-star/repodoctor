@@ -4,6 +4,7 @@ VERSION = "0.1.0"
 
 # ── AI 檢查用哪一家、哪個模型 ──
 # 2026-11-27 使用者決定：登入與權限要判斷力，用 Anthropic Sonnet；重複與規範落差用 Groq 免費額度。
+# 2026-12-30 使用者決定：Groq 留著先用；內容太大裝不下、或 Groq 失敗時，才改用便宜的 Haiku（名稱加 _large 的那兩項）。
 # 某一家沒有設金鑰時，那一家負責的檢查標成「略過」，不會讓整次健檢失敗。
 AI_PROVIDERS = {
     "anthropic": {"env": "ANTHROPIC_API_KEY", "label": "Anthropic Claude"},
@@ -21,7 +22,13 @@ AI_CHECKS = {
                     "max_input_chars": 12_000},
     "drift":       {"provider": "groq", "model": "openai/gpt-oss-120b", "effort": "low", "max_tokens": 3000,
                     "max_input_chars": 12_000},
+    # Haiku 單次超過 10 萬 token 會貴 5 倍；中文最多約一個字一個 token，所以壓在 90,000 字元
+    "duplication_large": {"provider": "anthropic", "model": "claude-haiku-5-5", "effort": "medium", "max_tokens": 16000,
+                          "max_input_chars": 90_000},
+    "drift_large":       {"provider": "anthropic", "model": "claude-haiku-5-5", "effort": "medium", "max_tokens": 16000,
+                          "max_input_chars": 90_000},
 }
+GROQ_MAX_INPUT_TOKENS = 4_500   # 每分鐘 8,000 token 要扣掉回答的 3,000 和格式說明；超過就直接被拒絕（HTTP 413）
 # 免費額度的服務不計費（報告上的成本照實寫 0）；改付費方案時把它從這裡拿掉
 FREE_TIER_PROVIDERS = {"groq"}
 GROQ_MAX_RETRIES = 3       # 撞到每分鐘上限（HTTP 429）時最多重試幾次
@@ -47,7 +54,7 @@ HAIKU_LONG_PROMPT_TOKENS = 100_000
 USD_TO_TWD = 32.0  # 2026-11-22 使用者決定
 
 # ── 成本上限 ──
-MAX_TOKENS_PER_SCAN = 250_000       # 單次健檢所有 AI 呼叫（輸入＋輸出）合計
+MAX_TOKENS_PER_SCAN = 500_000       # 單次健檢所有 AI 呼叫（輸入＋輸出）合計
 MAX_COST_TWD_PER_SCAN = 20.0        # 單次健檢的 AI 花費上限（每次呼叫前用預估值檢查，所以是「約」）
 EST_OUTPUT_TOKENS = 3_000           # 預估花費時，每次回答算多少 token
 MAX_INPUT_CHARS_PER_CALL = 150_000  # 單次請求送出的字元數（約 4–5 萬 token）
@@ -61,14 +68,18 @@ CHARS_PER_TOKEN_ESTIMATE = 3.0      # --dry-run 的粗估（程式碼約 3–4 �
 
 # ── 登入與權限檢查要送多少程式碼 ──
 AUTH_MAX_BLOCK_LINES = 160          # 一段路由最多幾行（超過會標明後面沒附上；整檔型的會切成好幾段）
+AUTH_LEAD_COMMENT_LINES = 25        # 函式正上方的註解最多附幾行（刻意開放的理由常寫在這裡）
 AUTH_CALLEE_LINES = 60              # 路由呼叫到的函式，每個最多幾行
 AUTH_MAX_CALLEES = 4                # 每段路由最多附幾個被呼叫的函式
 AUTH_SHARED_CALLEE_MIN = 4          # 被幾段路由共用就改放背景（只送一次，省 token）
 AUTH_MAX_CONTEXT_CHARS = 25_000     # 背景（全域保護、資料庫權限規則、共用函式）每次請求都要帶，所以要有上限
+AUTH_BRIEF_COMMENT_LINES = 6        # 摘要裡，函式上方的註解最多留幾行
 AUTH_BRIEF_LINES = 8                # 摘要裡，跟權限有關的行最多留幾行
 AUTH_DEEP_CHARS_STEPS = (350_000, 300_000, 250_000, 200_000, 150_000, 110_000, 75_000, 50_000, 25_000)  # 不能全部讀完整時，依序試「讀完整」的總量
 AUTH_VERIFY_CODE_CHARS = 60_000     # 第二次查證最多附多少程式碼
-AUTH_VERIFY_RESERVE_TWD = 3.0       # 花費上限裡留給「第二次查證」的部分
+AUTH_VERIFY_RESERVE_TWD = 4.5       # 花費上限裡留給「第二次查證」和後面兩項的部分
+LATER_CHECKS_RESERVE_TWD = 1.5      # 其中留給「重複」「規範落差」的部分（第二次查證不能用掉）
+DUP_MAX_FINDINGS = 8                # AI 判斷的重複最多列幾個（先列嚴重的；太多使用者不知道從哪裡開始）
 
 # ── 檔案走訪 ──
 SKIP_DIRS = {

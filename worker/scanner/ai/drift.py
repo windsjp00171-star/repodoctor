@@ -13,14 +13,14 @@ import fnmatch
 import re
 
 import config
-from scanner.ai.client import AICheckError, AIClient
+from scanner.ai.client import AICheckError, AIClient, fits_free, run_cheapest
 from scanner.ai.common import FINDINGS_SCHEMA, WRITING_RULES, coverage, to_findings
 from scanner.files import Project
 from scanner.masking import Masker
 from scanner.rules.candidates import _is_test
 
 SPEC_FILES = ["CLAUDE.md", "AGENTS.md", ".cursorrules", ".github/copilot-instructions.md", "docs/CLAUDE.md"]
-MAX_SPEC_CHARS = 60_000
+MAX_SPEC_CHARS = 80_000
 MAX_EVIDENCE_PER_RULE = 12
 MAX_RULES = 20
 
@@ -90,13 +90,18 @@ def run(proj: Project, ai: AIClient, masker: Masker) -> tuple[list, dict]:
     spec_name, spec = _spec_text(proj)
     if not spec:
         return [], {"status": "not_applicable", "note": "沒有 CLAUDE.md / AGENTS.md 之類的規範檔"}
+    fits = fits_free("drift", EXTRACT_SYSTEM + spec)
+    return run_cheapest("drift", fits, ai.dry_run, lambda name: _run(name, spec_name, spec, proj, ai, masker))
+
+
+def _run(name: str, spec_name: str, spec: str, proj: Project, ai: AIClient, masker: Masker) -> tuple[list, dict]:
     # 規範檔不能超過這一家單次能送的量（Groq 免費額度比較小），留 500 字給前後說明
-    spec_limit = min(MAX_SPEC_CHARS, config.max_input_chars("drift") - 500)
+    spec_limit = min(MAX_SPEC_CHARS, config.max_input_chars(name) - 500)
     truncated = len(spec) > spec_limit
     spec_masked = masker.mask(spec[:spec_limit])
 
     try:
-        extracted = ai.ask("drift", EXTRACT_SYSTEM, f"規範檔 `{spec_name}`：\n\n{spec_masked}", EXTRACT_SCHEMA)
+        extracted = ai.ask(name, EXTRACT_SYSTEM, f"規範檔 `{spec_name}`：\n\n{spec_masked}", EXTRACT_SCHEMA)
     except AICheckError as e:
         return [], coverage(0, [str(e)], 0, 0, {}, "抽取規範失敗")
 
@@ -142,7 +147,7 @@ def run(proj: Project, ai: AIClient, masker: Masker) -> tuple[list, dict]:
         return [], coverage(1, [], len(rules), 0, {}, note)
 
     # 證據太多時只送放得下的那幾條規範，並在報告裡寫出來（不可以默默少檢查）
-    limit, kept, size = config.max_input_chars("drift"), [], 0
+    limit, kept, size = config.max_input_chars(name), [], 0
     for blk in evidence_blocks:
         if size + len(blk) + 2 > limit:
             break
@@ -153,8 +158,8 @@ def run(proj: Project, ai: AIClient, masker: Masker) -> tuple[list, dict]:
     if not kept:
         return [], coverage(1, ["單一規範的證據就超過單次送出上限"], len(rules), 0, {}, note)
     try:
-        data = ai.ask("drift", JUDGE_SYSTEM, "\n\n".join(kept), FINDINGS_SCHEMA)
+        data = ai.ask(name, JUDGE_SYSTEM, "\n\n".join(kept), FINDINGS_SCHEMA)
     except AICheckError as e:
         return [], coverage(1, [str(e)], len(rules), 0, {}, note)
     findings, dropped = to_findings(data, "drift", "ai.drift", sent_files)
-    return findings, coverage(2, [], len(rules), 0, dropped, note)
+    return findings, coverage(2, [], len(rules), len(evidence_blocks) - len(kept), dropped, note)

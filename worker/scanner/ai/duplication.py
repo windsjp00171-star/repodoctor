@@ -6,8 +6,9 @@
 from __future__ import annotations
 
 import config
-from scanner.ai.client import AICheckError, AIClient
+from scanner.ai.client import AICheckError, AIClient, fits_free, run_cheapest
 from scanner.ai.common import FINDINGS_SCHEMA, WRITING_RULES, coverage, pack, to_findings
+from scanner.findings import SEVERITIES
 from scanner.masking import Masker
 from scanner.rules.candidates import DupGroup
 
@@ -20,6 +21,9 @@ SYSTEM = """你在幫不會寫程式的人檢查專案裡「同一件事被寫�
 
 一組最多報一個問題，file_path 填其中一個檔案、line 填那個函式的行號。
 重複本身不會讓系統壞掉，severity 一般是 medium；只有在重複的是權限、金額、資料寫入這類「改了一份忘了另一份就會出事」的邏輯時才用 high。
+
+fix_prompt 要先請對方確認這些檔案是怎麼被載入的，再決定共用的那一份放哪裡：用 <script> 直接載入的 JavaScript 不能寫 import，會整支壞掉。
+共用的程式放進專案已經在用的資料夾，不要自己發明新的資料夾或打包工具。其中一份若是套件或同步過來的副本，要先問使用者，不要直接改。
 
 """ + WRITING_RULES
 
@@ -38,11 +42,17 @@ def run(groups: list[DupGroup], ai: AIClient, masker: Masker) -> tuple[list, dic
         units.append(("\0".join(sorted({p for p, _, _ in g.sites})), "\n\n".join(parts)))
 
     requests, skipped = pack([], units, config.max_input_chars("duplication"), config.MAX_CALLS_PER_CHECK)
+    fits = not skipped and all(fits_free("duplication", SYSTEM + body) for body, _ in requests)
+    return run_cheapest("duplication", fits, ai.dry_run, lambda name: _run(name, units, ai))
+
+
+def _run(name: str, units: list, ai: AIClient) -> tuple[list, dict]:
+    requests, skipped = pack([], units, config.max_input_chars(name), config.MAX_CALLS_PER_CHECK)
     findings, dropped, errors, ok = [], {}, [], 0
     for body, sent in requests:
         sent_files = {p for s in sent for p in s.split("\0")}
         try:
-            data = ai.ask("duplication", SYSTEM, "請判斷以下每一組是不是真的重複：\n\n" + body, FINDINGS_SCHEMA)
+            data = ai.ask(name, SYSTEM, "請判斷以下每一組是不是真的重複：\n\n" + body, FINDINGS_SCHEMA)
         except AICheckError as e:
             errors.append(str(e))
             break
@@ -51,5 +61,9 @@ def run(groups: list[DupGroup], ai: AIClient, masker: Masker) -> tuple[list, dic
         findings += fs
         for k, v in d.items():
             dropped[k] = dropped.get(k, 0) + v
-    return findings, coverage(ok, errors, len(units), skipped, dropped,
-                              f"送出 {len(units) - skipped}/{len(units)} 組同名函式")
+    note = f"送出 {len(units) - skipped}/{len(units)} 組同名函式"
+    if len(findings) > config.DUP_MAX_FINDINGS:
+        findings.sort(key=lambda f: list(SEVERITIES).index(f.severity))
+        note += f"；找到 {len(findings)} 個重複，只列最值得先修的 {config.DUP_MAX_FINDINGS} 個"
+        findings = findings[:config.DUP_MAX_FINDINGS]
+    return findings, coverage(ok, errors, len(units), skipped, dropped, note)

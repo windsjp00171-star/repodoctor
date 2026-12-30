@@ -114,6 +114,17 @@ def test_sends_whole_function_callee_and_database_rules(shop):
     assert units[0] is order                          # 風險高的排前面
 
 
+def test_comment_above_route_is_sent(tmp_path):
+    """回歸：「刻意開放給會計」寫在函式上方，沒送過去就被當成漏洞報出來。中間隔著程式的註解不算。"""
+    (tmp_path / "app.py").write_text(
+        "# 不相干的說明\nimport flask\n\n# 負責人決定：會計要能標記\n#\n# 每一場的款項\n"
+        '@app.route("/admin/pay", methods=["POST"])\n@admin_required\ndef pay():\n    return "ok"\n')
+    _, units, _ = auth.collect(load_project(tmp_path))
+    unit = next(u for u in units if "def pay" in u.full)
+    for text in (unit.full, unit.brief):      # 大專案後面的功能只送摘要，一樣要看得到理由
+        assert "負責人決定" in text and "每一場的款項" in text and "不相干" not in text
+
+
 def test_sql_rule_line_numbers_are_real(shop):
     ctx = "\n".join(auth._sql_rules(load_project(shop)))
     no = next(i for i, ln in enumerate((shop / "migrations/001.sql").read_text().splitlines(), 1) if ln.startswith("create policy"))
@@ -224,3 +235,14 @@ def test_javascript_entry_points(tmp_path, path, code, want):
     _, units, _ = auth.collect(load_project(tmp_path))
     assert len(units) == 1 and want in units[0].full
     assert "later" not in units[0].full
+
+
+def test_evidence_starting_at_a_comment_points_to_the_code():
+    """回歸：AI 從路由上面的註解開始引用時，報告的行號指到註解，使用者點過去看不到有問題的程式。"""
+    from scanner.ai.auth import _locate
+    sent = {"a.py": {30: "", 31: "#這裡已經檢查過權限", 32: "#第二行說明", 33: "@bp.route('/export')", 34: "defexport():"}}
+    ev = {"file_path": "a.py", "line": 31, "code": "# 這裡已經檢查過權限\n# 第二行說明\n@bp.route('/export')"}
+    assert _locate(ev, sent) == ("a.py", 33)
+    assert _locate({**ev, "line": 34, "code": "def export():"}, sent) == ("a.py", 34)
+    only = {"a.py": {31: "#這裡已經檢查過權限"}}          # 下面沒有程式碼可指：留在原本找到的位置
+    assert _locate({**ev, "code": "# 這裡已經檢查過權限"}, only) == ("a.py", 31)

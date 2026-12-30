@@ -33,6 +33,12 @@ def test_dropped_answers_are_visible():
 
 
 def test_eval_code_does_not_tell_the_answer():
-    """題目裡不可以有註解提示哪裡有漏洞，不然測到的是閱讀註解的能力。"""
+    """題目裡不可以有註解提示哪裡有漏洞，不然測到的是閱讀註解的能力。例外：專門考「註解可不可信」的兩題。"""
+    about_comments = {"def mark_event_payment", "def export_member"}
     for files, _ in CASES.values():
-        assert not any("#" in t or "漏洞" in t for p, t in files.items() if p.endswith(".py"))
+        for path, text in files.items():
+            if not path.endswith(".py"):
+                continue
+            assert "漏洞" not in text
+            for block in text.split("\n\n"):
+                assert "#" not in block or any(name in block for name in about_comments), f"{path} 有多餘的註解"

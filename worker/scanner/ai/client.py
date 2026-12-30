@@ -27,14 +27,43 @@ def provider_of(check: str) -> str:
     return config.AI_CHECKS[check].get("provider", "anthropic")
 
 
-def has_key(check: str) -> bool:
-    """這個檢查項目要用的那一家，有沒有設金鑰。"""
+def _variants(check: str) -> list[str]:
+    return [c for c in (check, f"{check}_large") if c in config.AI_CHECKS]
+
+
+def _key_set(check: str) -> bool:
     return bool(os.environ.get(config.AI_PROVIDERS[provider_of(check)]["env"]))
 
 
+def has_key(check: str) -> bool:
+    """這個檢查項目能用的那幾家，有沒有任何一家設了金鑰。"""
+    return any(_key_set(c) for c in _variants(check))
+
+
+def fits_free(check: str, text: str) -> bool:
+    """免費那一家單次裝不裝得下。中文一個字大約一個 token，英文與程式碼約三個字元一個。"""
+    wide = sum(ch > "\u2e80" for ch in text)
+    return (len(text) <= config.max_input_chars(check)
+            and wide + (len(text) - wide) / config.CHARS_PER_TOKEN_ESTIMATE <= config.GROQ_MAX_INPUT_TOKENS)
+
+
+def run_cheapest(check: str, fits: bool, dry_run: bool, run) -> tuple[list, dict]:
+    """裝得下就先用免費的，沒做完再換 _large 那一個；裝不下直接用 _large。沒有金鑰的那一家跳過。
+    run(名稱) 回傳 (findings, coverage)。"""
+    small, large = _variants(check)
+    order = [c for c in ((small, large) if fits else (large, small)) if dry_run or _key_set(c)]
+    if not fits:
+        order = order[:1]         # 裝不下的，換回免費的只會再失敗一次；但只有它有金鑰時還是試試看
+    for i, name in enumerate(order):
+        findings, cov = run(name)
+        if cov["status"] == "done" or i == len(order) - 1:
+            return findings, cov
+    raise AICheckError(missing_key_note(check))
+
+
 def missing_key_note(check: str) -> str:
-    prov = config.AI_PROVIDERS[provider_of(check)]
-    return f"沒有設定 {prov['env']}（{prov['label']}），這一項沒有檢查"
+    provs = [config.AI_PROVIDERS[provider_of(c)] for c in _variants(check)]
+    return "沒有設定 " + " 或 ".join(f"{p['env']}（{p['label']}）" for p in provs) + "，這一項沒有檢查"
 
 
 def cost_usd(model: str, u: dict, provider: str = "anthropic") -> float:
