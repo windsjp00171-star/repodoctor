@@ -269,3 +269,27 @@ def test_disable_then_enable_later_is_fine(tmp_path):
                      "001.sql": "create table a (id int);\nalter table a disable row level security;\n",
                      "002.sql": "alter table a enable row level security;\n"})
     assert supabase_rls.scan(load_project(tmp_path)) == []
+
+
+def test_copies_in_a_separate_package_are_not_duplicates(tmp_path):
+    """抽出去給別的專案用的套件，和本體各有一份是刻意的；同一個專案裡的兩份照樣要送去判斷。"""
+    body = "def now_taipei():\n    tz = 8\n    x = tz\n    return x\n"
+    write(tmp_path, {"requirements.txt": "flask\n", "routes/a.py": body,
+                     "packages/kit/requirements.txt": "flask\n", "packages/kit/kit/a.py": body})
+    assert candidates.scan(load_project(tmp_path))[1] == []
+    write(tmp_path, {"routes/b.py": body})
+    groups = candidates.scan(load_project(tmp_path))[1]
+    assert [[p for p, _, _ in g.sites] for g in groups] == [["routes/a.py", "routes/b.py"]]
+
+
+def test_drift_does_not_repeat_the_db_client_finding(leaky_flask):
+    from cli import _already_reported
+    from scanner.findings import Finding
+    rule = candidates.scan(load_project(leaky_flask))[0]      # routes/admin.py 第 4 行
+
+    def drift(path, line):
+        return Finding(category="drift", severity="medium", title="t", plain_explanation="p", advanced_explanation="a",
+                       fix_prompt="f", rule_id="ai.drift", file_path=path, line=line)
+    assert _already_reported(drift("routes/admin.py", 4), rule)
+    assert not _already_reported(drift("routes/admin.py", 90), rule)
+    assert not _already_reported(drift("routes/other.py", 4), rule)

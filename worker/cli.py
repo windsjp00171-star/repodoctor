@@ -116,7 +116,10 @@ def scan(path: str, use_ai: bool = True, dry_run: bool = False, progress_file: s
         prog.emit(90, "AI 比對規範", found=len(findings))
         if ready("drift"):
             fs, coverage["drift"] = ai_drift.run(proj, ai, masker)
-            findings += fs
+            fresh = [f for f in fs if not _already_reported(f, dup_rule)]
+            if len(fresh) < len(fs):
+                coverage["drift"]["note"] += f"；{len(fs) - len(fresh)} 條和「重複與散落」是同一個問題，不重複扣分"
+            findings += fresh
         else:
             coverage["drift"] = {"status": "skipped", "note": missing_key_note("drift")}
     else:
@@ -130,6 +133,12 @@ def scan(path: str, use_ai: bool = True, dry_run: bool = False, progress_file: s
         report["project"] = project_name
     prog.emit(100, "完成", found=len(findings))
     return report
+
+
+def _already_reported(f, dup_rule: list) -> bool:
+    """規範寫「只在一處建立連線」時，規則和 AI 會各報一次同一個地方。以規則那份為準。"""
+    return any(f.file_path == s["file"] and abs((f.line or 0) - s["line"]) <= 5
+               for d in dup_rule if d.rule_id == "duplication.db_client" for s in d.extra["sites"])
 
 
 def _summary(r: dict) -> str:

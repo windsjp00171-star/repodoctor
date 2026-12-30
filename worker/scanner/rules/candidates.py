@@ -105,6 +105,18 @@ def _defs(f: FileInfo):
             yield name, ln + 1, "\n".join(lines[ln:ln + 40])
 
 
+_MANIFESTS = {"requirements.txt", "pyproject.toml", "setup.py", "package.json"}
+
+
+def _package_of(path: str, roots: set[str]) -> str:
+    """這個檔案屬於哪個可以獨立安裝的套件（最近一層有依賴清單的資料夾）；空字串＝專案本身。"""
+    while "/" in path:
+        path = path.rsplit("/", 1)[0]
+        if path in roots:
+            return path
+    return ""
+
+
 def scan(proj: Project) -> tuple[list[Finding], list[DupGroup]]:
     out: list[Finding] = []
     code = _non_test_code(proj)
@@ -171,8 +183,14 @@ def scan(proj: Project) -> tuple[list[Finding], list[DupGroup]]:
         ))
 
     # ── 給 AI 判斷的候選：同名函式散在好幾個檔案 ──
-    groups = []
+    # 只比同一個套件裡面的：另一個能獨立安裝的套件本來就不能直接 import 這邊的程式，複製一份是刻意的
+    roots = {f.path.rsplit("/", 1)[0] for f in proj.files if f.name in _MANIFESTS and "/" in f.path}
+    by_package: dict[tuple[str, str], list[tuple[str, int, str]]] = defaultdict(list)
     for name, defs in by_name.items():
+        for d in defs:
+            by_package[(name, _package_of(d[0], roots))].append(d)
+    groups = []
+    for (name, _), defs in by_package.items():
         files = {p for p, _, _ in defs}
         if len(files) < 2 or name in _GUARD_NAMES or name in _COMMON_NAMES or name.startswith("_") and len(name) < 4:
             continue
