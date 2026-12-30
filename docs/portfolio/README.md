@@ -5,7 +5,7 @@
 
 # RepoDoctor — 給 vibe coder 的程式健檢醫生
 
-網站：https://repodoctor-psi.vercel.app
+網站：https://repodoctor.app
 
 ## 一句話介紹
 

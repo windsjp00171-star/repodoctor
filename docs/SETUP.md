@@ -34,7 +34,7 @@
 3. 回到 Supabase → **Authentication → Sign In / Providers → GitHub** → 打開，貼上 Client ID 和 secret → Save。
 4. Supabase → **Authentication → URL Configuration**
    - Site URL：你的網站網址
-   - Redirect URLs：加一行 `https://你的網站網址/auth/callback`
+   - Redirect URLs：加一行 `https://你的網站網址/**`（後面的 `/**` 不能省：登入時網址會帶 `?next=…`，寫成固定網址會對不上，登入後就被送回 Site URL）
 
 ## 3. GitHub App（讀使用者的 repo）
 
@@ -222,7 +222,7 @@
    | `ECPAY_ENV` | `stage`（正式收款才改成 `production`） |
    | `ECPAY_MERCHANT_ID`、`ECPAY_HASH_KEY`、`ECPAY_HASH_IV` | 測試用的在[綠界官方文件](https://developers.ecpay.com.tw/2856)「特店測試資料」（模擬銀行 3D 驗證那一組） |
    | `ECPAY_PRICE` | 售價（整數，新台幣） |
-   | `SITE_URL` | 網站網址，例如 `https://repodoctor-psi.vercel.app` |
+   | `SITE_URL` | 網站網址，例如 `https://repodoctor.app` |
 
 3. **部署後端**：Supabase → Edge Functions → Deploy a new function → Via Editor → 名稱一定要是 `ecpay` →
    貼上 `supabase/functions/ecpay/index.ts` 全部內容 → Deploy →
@@ -252,6 +252,16 @@ returning trade_no, amount, ecpay_trade_no, paid_at;
 
 **正式收款前還要做**：綠界開通信用卡收款、重新部署 `ecpay`（貼上最新的 `index.ts`）、換成正式的商店代號與金鑰、
 `ECPAY_ENV` 改 `production`、`NEXT_PUBLIC_AI_ON_SALE` 改 `true`、確認網站的部署方案允許商業用途、條款請懂消保法的人看過。
+
+## 9. 換網址時要改的地方
+
+1. Vercel → Settings → Domains 加上新網域，照它給的紀錄設定 DNS（用 Cloudflare 的話，Proxy 要關掉）
+2. Supabase → Authentication → URL Configuration：Site URL 與 Redirect URLs（第 2 節）
+3. GitHub App 的 Homepage URL、Setup URL（第 3 節），OAuth App 的 Homepage URL
+4. Supabase → Edge Functions → Secrets 的 `SITE_URL`：付款後端只接受這一個網址，沒改的話購買按鈕會消失
+5. 綠界登記的販售網址、README 與外部文章裡的連結
+
+改完用新網址登入一次、試買一次，並確認網址列是新的。
 
 ## 這一版的限制（之後再做）
 

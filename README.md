@@ -1,4 +1,4 @@
-[![RepoDoctor](https://repodoctor-psi.vercel.app/badge/e5009e7f-9850-4c36-a819-34c8d1fb7111.svg)](https://repodoctor-psi.vercel.app/?ref=badge)
+[![RepoDoctor](https://repodoctor.app/badge/e5009e7f-9850-4c36-a819-34c8d1fb7111.svg)](https://repodoctor.app/?ref=badge)
 
 
 
@@ -6,7 +6,7 @@
 
 Vibe coder 的程式健檢醫生：連上 GitHub，用中文白話告訴你專案哪裡有問題，並產生可以直接貼給 Claude Code 的修復指令。
 
-**網站：https://repodoctor-psi.vercel.app**
+**網站：https://repodoctor.app**
 
 ## 它檢查什麼
 

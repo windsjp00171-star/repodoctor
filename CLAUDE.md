@@ -8,7 +8,7 @@
 Vibe coder 的程式健檢醫生：讀一個專案，用中文白話說出哪裡有問題，並產生可以直接貼給
 Claude Code 的修復指令。**只讀不寫**——不改使用者的程式、不開 PR。
 
-目前階段：**Phase 1（讓別人也能用）**。網站已部署：https://repodoctor-psi.vercel.app （Vercel）；Supabase 專案 `aikcewsgyetqqjbwdxbo`（東京）；GitHub App `repodoctortw`。上線步驟見 [`docs/SETUP.md`](docs/SETUP.md)。
+目前階段：**Phase 1（讓別人也能用）**。網站已部署：https://repodoctor.app （Vercel）；Supabase 專案 `aikcewsgyetqqjbwdxbo`（東京）；GitHub App `repodoctortw`。上線步驟見 [`docs/SETUP.md`](docs/SETUP.md)。
 
 | 部分 | 在哪裡 | 做什麼 |
 |---|---|---|
