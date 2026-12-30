@@ -4,7 +4,19 @@
 
 export const RETENTION_DAYS = 90;
 export const UPDATED = "2026 年 12 月 30 日";
-export const CONTACT_URL = process.env.NEXT_PUBLIC_CONTACT_URL || "https://github.com/windsjp00171-star";
+// 客服信箱優先（綠界審核要看得到）；沒設就用連結
+const EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
+export const CONTACT_URL = EMAIL ? `mailto:${EMAIL}` : process.env.NEXT_PUBLIC_CONTACT_URL || "https://github.com/windsjp00171-star";
+export const CONTACT_LABEL = EMAIL || CONTACT_URL;
+
+// 退款規則只寫在這裡：費用說明頁與使用條款共用。自動退次數的條件對應 worker/runner.py 的 _ai_delivered。
+export const refundRules = [
+  "還沒使用：付款後 7 天內可以申請全額退款，不用說明理由。",
+  "AI 沒有檢查成功（健檢失敗，或「登入與權限」整項沒有檢查到）：次數會自動退回，可以再用一次，也可以改申請全額退款。",
+  "AI 已經檢查並交出報告：這是一經提供就完成的線上服務，不適用 7 天鑑賞期，不能退款；7 天內同一個專案可以免費複檢一次。",
+  "重複扣款，或付了款卻沒有拿到次數：聯絡我們，查證後補上次數或全額退款。",
+  "退款會退回原本付款的信用卡，入帳時間依發卡銀行而定。申請時請附上「我的專案」頁顯示的訂單編號。",
+];
 
 type Section = { title: string; body?: string; items?: string[] };
 
@@ -33,6 +45,7 @@ export const privacy: { title: string; lede: string; sections: Section[] } = {
         "我們不保存你的程式碼：健檢時暫時下載，健檢結束立刻刪除。",
         "AI 健檢受邀名單：測試期間，管理員會記錄受邀者的 GitHub 帳號名稱，只用來判斷能不能使用 AI 健檢；刪除帳號時一起刪除，還沒註冊的人可以聯絡我們移除。",
         "免登入秒檢：只記錄你貼的公開 repo 名稱和健檢結果，不記錄是誰申請的；結果保存 7 天後自動刪除。知道這次秒檢網址的人都看得到結果。",
+        "付款紀錄（買 AI 健檢才會有）：訂單編號、綠界交易編號、金額、付款狀態、時間，以及用在哪一次健檢和哪個專案。信用卡號在綠界的頁面輸入，我們看不到也不保存。",
         "健檢徽章（你自己按「產生」才會有）：任何拿到徽章網址的人都看得到這個專案最新一次的分數與是否通過，看不到 repo 名稱或任何問題內容；你可以隨時停用。",
       ],
     },
@@ -41,14 +54,16 @@ export const privacy: { title: string; lede: string; sections: Section[] } = {
       items: [
         `健檢報告的問題細節（檔名、程式片段、修復指令）保存 ${RETENTION_DAYS} 天，到期自動刪除，只留分數與統計。`,
         "帳號資料、分數與 repo 清單保存到你刪除帳號為止。",
-        "你按下「刪除我的所有資料」後，帳號與所有相關資料會在下一次系統執行時刪除（通常幾分鐘內）。",
+        "你按下「刪除我的所有資料」後，帳號與相關資料會在下一次系統執行時刪除（通常幾分鐘內）。",
+        "付款紀錄因為對帳與稅務需要會留下來，但刪除帳號後不再連到你的帳號或專案，只剩訂單編號、綠界交易編號、金額、狀態與時間。",
       ],
     },
     {
       title: "五、資料存放地點與使用的服務",
       body: "為了提供服務，你的資料會經過或存放在以下服務商，可能位於台灣以外：",
       items: [
-        "Supabase：資料庫與登入（日本東京）。",
+        "Supabase：資料庫、登入與付款後端（日本東京）。",
+        "綠界科技 ECPay：只有你購買 AI 健檢時才會使用。我們只把訂單編號、金額與商品名稱交給綠界；你在綠界頁面填的資料由綠界依它的隱私權政策處理。",
         "Vercel：網站主機。",
         "GitHub：登入、讀取 repo、執行健檢（GitHub Actions）。",
         "Anthropic（Claude API）與 Groq：只有你勾選「AI 健檢」時才會使用（測試期間只開放受邀的帳號）。「登入與權限」把後端功能的程式碼、登入檢查與資料庫權限規則送 Anthropic，「重複程式」「規範落差」先送 Groq；內容太大或 Groq 沒做完時，改送 Anthropic；只送出挑選過的程式片段，所有疑似金鑰會先遮罩。",
@@ -94,12 +109,23 @@ export const terms: { title: string; lede: string; sections: Section[] } = {
     {
       title: "二、測試中的服務",
       items: [
-        "本服務目前免費、仍在測試中，按「現狀」提供，可能有錯誤、中斷或功能變更。",
+        "本服務仍在測試中，按「現狀」提供，可能有錯誤、中斷或功能變更。",
         "每人每天的健檢次數有上限，以防止濫用並控制成本。",
       ],
     },
     {
-      title: "三、健檢結果僅供參考",
+      title: "三、費用、付款與退款",
+      items: [
+        "普通健檢免費。單次 AI 健檢要付費，金額以付款前顯示的新台幣價格為準。",
+        "付一次款可以做一次 AI 健檢，加上 7 天內同一個專案的一次免費複檢。還沒使用的次數沒有使用期限，不能轉讓給別人。",
+        "付款由綠界科技 ECPay 處理。我們收到綠界的付款確認後才會加上次數，通常只要幾秒鐘。",
+        ...refundRules,
+        "如果我們停止提供 AI 健檢，會把還沒使用的次數全額退款。",
+        "刪除帳號後，還沒使用的次數會一起消失；想退款請先申請，再刪除帳號。",
+      ],
+    },
+    {
+      title: "四、健檢結果僅供參考",
       items: [
         "健檢不保證找出所有問題，也可能出現誤報。沒有被列出的問題，不代表你的程式就是安全的。",
         "修復指令（包含 AI 產生的內容）可能不完全正確。請在套用前先看過，並在測試環境確認後再上線。",
@@ -107,7 +133,7 @@ export const terms: { title: string; lede: string; sections: Section[] } = {
       ],
     },
     {
-      title: "四、你的責任",
+      title: "五、你的責任",
       items: [
         "只健檢你擁有或有權限處理的 repo。",
         "不得利用本服務攻擊、干擾或探測任何系統，也不得用自動化方式大量呼叫本服務。",
@@ -115,16 +141,16 @@ export const terms: { title: string; lede: string; sections: Section[] } = {
       ],
     },
     {
-      title: "五、責任限制",
+      title: "六、責任限制",
       body: "在法律允許的範圍內，我們不對因使用或無法使用本服務、或依健檢結果與修復指令所做的修改而產生的任何直接或間接損失負責。",
     },
     {
-      title: "六、終止",
+      title: "七、終止",
       body: "你可以隨時刪除帳號並移除 GitHub App。若你違反本條款，我們可以停止你使用本服務。",
     },
     {
-      title: "七、條款修改與準據法",
-      body: "我們可能修改本條款，並更新本頁日期；修改後繼續使用即表示同意。本條款以中華民國法律為準據法。",
+      title: "八、條款修改與準據法",
+      body: "我們可能修改本條款，並更新本頁日期；修改後繼續使用即表示同意；已經付款的訂單，適用付款當時的條款。本條款以中華民國法律為準據法。",
     },
   ],
 };
@@ -132,4 +158,4 @@ export const terms: { title: string; lede: string; sections: Section[] } = {
 // AGPL-3.0 第 13 條：架成網站時要讓使用者拿得到原始碼
 export const SOURCE_URL = "https://github.com/windsjp00171-star/repodoctor";
 
-export const footer = { privacy: "隱私權政策", terms: "使用條款", security: "隱私與安全", contact: "聯絡我們", source: "原始碼（AGPL-3.0）" };
+export const footer = { pricing: "費用說明", privacy: "隱私權政策", terms: "使用條款", security: "隱私與安全", contact: "聯絡我們", source: "原始碼（AGPL-3.0）" };

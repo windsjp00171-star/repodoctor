@@ -136,6 +136,9 @@ export async function handler(req: Request): Promise<Response> {
       return json({ success: false, error: "付款功能還在測試，尚未開放" }, 403);
     }
     if (route === "quote") return json({ success: true, price: s.price, test: s.test });
+    // 有訂單就代表付款前同意過退款規則（消保法 7 天鑑賞期的例外要消費者事先同意）
+    const { agreed } = (await req.json().catch(() => null)) ?? {};
+    if (agreed !== true) return json({ success: false, error: "請先勾選同意退款規則" }, 400);
     const order = await checkout(userId, s);
     return order ? json({ success: true, ...order }) : json({ success: false, error: "開單次數太多了，請一小時後再試" }, 429);
   } catch (e) {

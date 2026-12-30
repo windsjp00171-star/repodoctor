@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Noto_Sans_TC, Noto_Serif_TC } from "next/font/google";
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
-import { CONTACT_URL, SOURCE_URL, footer } from "@/lib/legal";
+import { CONTACT_LABEL, CONTACT_URL, SOURCE_URL, footer } from "@/lib/legal";
 import { motionCssVars } from "@/lib/motion";
 import "./globals.css";
 
@@ -21,10 +21,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteHeader />
         <main className="mx-auto flex max-w-6xl flex-col gap-14 px-4 py-8 sm:px-6">{children}</main>
         <footer className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 border-t border-border px-4 py-6 text-xs text-muted sm:px-6">
+          <Link href="/pricing" className="hover:text-text hover:underline">{footer.pricing}</Link>
           <Link href="/privacy" className="hover:text-text hover:underline">{footer.privacy}</Link>
           <Link href="/terms" className="hover:text-text hover:underline">{footer.terms}</Link>
           <Link href="/security" className="hover:text-text hover:underline">{footer.security}</Link>
-          <a href={CONTACT_URL} className="hover:text-text hover:underline">{footer.contact}</a>
+          <a href={CONTACT_URL} className="hover:text-text hover:underline">{footer.contact}{CONTACT_URL.startsWith("mailto:") && `：${CONTACT_LABEL}`}</a>
           <a href={SOURCE_URL} className="hover:text-text hover:underline">{footer.source}</a>
         </footer>
       </body>

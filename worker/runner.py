@@ -302,6 +302,8 @@ def process_deletion_requests():
             login = (github_login_of(row["id"]) or "").lower()
             if login:   # 受邀名單用帳號記，不會跟著 auth 帳號連帶刪除，要自己刪
                 supabase.table("ai_testers").delete().eq("github_login", login).execute()
+            # 付款紀錄會留著對帳，但不可以再看得出是誰的專案
+            supabase.table("orders").update({"used_repo": None}).eq("user_id", row["id"]).execute()
             supabase.auth.admin.delete_user(row["id"])
             log.info("deleted account %s", row["id"])
         except Exception:

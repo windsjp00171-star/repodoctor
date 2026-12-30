@@ -44,6 +44,7 @@ export interface ScanRow {
 
 export interface Repo {
   id: string;
+  github_repo_id: number;
   full_name: string;
   language: string | null;
   auto_scan?: boolean;   // 009 之前沒有
@@ -70,6 +71,7 @@ export interface Order {
   trade_no: string;
   status: "pending" | "paid" | "refunded";
   used_at: string | null;
+  used_repo: number | null;   // GitHub 的 repo 編號
   recheck_used_at: string | null;
 }
 
