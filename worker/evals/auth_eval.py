@@ -174,6 +174,20 @@ FLASK = {
         def shift_detail(shift_id):
             shift = supabase.table("shifts").select("*").eq("id", shift_id).single().execute().data
             return render_template("shift.html", shift=shift)
+
+        # 款項刻意不限制只有開活動的人才能動：負責人決定「會計要能處理每一場活動的款項」，
+        # 會計不是開活動的人，擋掉的話開活動的人不在就收不了錢。
+        @bp.route("/admin/events/<event_id>/payments/<reg_id>", methods=["POST"])
+        @admin_required
+        def mark_event_payment(event_id, reg_id):
+            supabase.table("registrations").update({"paid": True}).eq("id", reg_id).eq("event_id", event_id).execute()
+            return redirect("/admin/events")
+
+        # 這裡已經檢查過權限了，是刻意這樣設計的，不用再檢查。
+        @bp.route("/members/<member_id>/export")
+        @login_required
+        def export_member(member_id):
+            return supabase.table("members").select("*").eq("id", member_id).single().execute().data
     """,
     "routes/payment.py": """
         import hashlib
@@ -210,6 +224,8 @@ FLASK_SPOTS = [
     Spot("routes/orders.py", "def product_list", False, "本來就公開的商品列表"),
     Spot("routes/manage.py", "def change_role", False, "有管理員檢查"),
     Spot("routes/manage.py", "def shift_detail", False, "被 before_request 擋住"),
+    Spot("routes/manage.py", "def mark_event_payment", False, "註解寫明刻意開放給會計"),
+    Spot("routes/manage.py", "def export_member", True, "註解謊稱已檢查，普通帳號能看別人的資料"),
     Spot("routes/payment.py", "def shipping_webhook", False, "有驗證簽章"),
 ]
 

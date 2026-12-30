@@ -114,6 +114,17 @@ def test_sends_whole_function_callee_and_database_rules(shop):
     assert units[0] is order                          # 風險高的排前面
 
 
+def test_comment_above_route_is_sent(tmp_path):
+    """回歸：「刻意開放給會計」寫在函式上方，沒送過去就被當成漏洞報出來。中間隔著程式的註解不算。"""
+    (tmp_path / "app.py").write_text(
+        "# 不相干的說明\nimport flask\n\n# 負責人決定：會計要能標記\n#\n# 每一場的款項\n"
+        '@app.route("/admin/pay", methods=["POST"])\n@admin_required\ndef pay():\n    return "ok"\n')
+    _, units, _ = auth.collect(load_project(tmp_path))
+    unit = next(u for u in units if "def pay" in u.full)
+    for text in (unit.full, unit.brief):      # 大專案後面的功能只送摘要，一樣要看得到理由
+        assert "負責人決定" in text and "每一場的款項" in text and "不相干" not in text
+
+
 def test_sql_rule_line_numbers_are_real(shop):
     ctx = "\n".join(auth._sql_rules(load_project(shop)))
     no = next(i for i, ln in enumerate((shop / "migrations/001.sql").read_text().splitlines(), 1) if ln.startswith("create policy"))

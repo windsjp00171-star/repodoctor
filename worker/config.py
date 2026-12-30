@@ -61,10 +61,12 @@ CHARS_PER_TOKEN_ESTIMATE = 3.0      # --dry-run 的粗估（程式碼約 3–4 �
 
 # ── 登入與權限檢查要送多少程式碼 ──
 AUTH_MAX_BLOCK_LINES = 160          # 一段路由最多幾行（超過會標明後面沒附上；整檔型的會切成好幾段）
+AUTH_LEAD_COMMENT_LINES = 25        # 函式正上方的註解最多附幾行（刻意開放的理由常寫在這裡）
 AUTH_CALLEE_LINES = 60              # 路由呼叫到的函式，每個最多幾行
 AUTH_MAX_CALLEES = 4                # 每段路由最多附幾個被呼叫的函式
 AUTH_SHARED_CALLEE_MIN = 4          # 被幾段路由共用就改放背景（只送一次，省 token）
 AUTH_MAX_CONTEXT_CHARS = 25_000     # 背景（全域保護、資料庫權限規則、共用函式）每次請求都要帶，所以要有上限
+AUTH_BRIEF_COMMENT_LINES = 6        # 摘要裡，函式上方的註解最多留幾行
 AUTH_BRIEF_LINES = 8                # 摘要裡，跟權限有關的行最多留幾行
 AUTH_DEEP_CHARS_STEPS = (350_000, 300_000, 250_000, 200_000, 150_000, 110_000, 75_000, 50_000, 25_000)  # 不能全部讀完整時，依序試「讀完整」的總量
 AUTH_VERIFY_CODE_CHARS = 60_000     # 第二次查證最多附多少程式碼

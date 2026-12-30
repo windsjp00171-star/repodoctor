@@ -81,10 +81,12 @@ export const demoReport: Report = {
 // 「上次以來的進步」：上一次比這次多一個問題（已經修好），讓訪客看到改善循環長什麼樣子。
 export const demoPrevious: Previous = {
   score: 41,
+  category_scores: demoReport.category_scores,
+  coverage: demoReport.coverage,
   created_at: "2026-11-20T09:30:00Z",
   findings: [
-    { fingerprint: "demo-secret-service-role", title: "前端檔案 lib/supabase.ts 用到 service role key", severity: "critical" },
-    ...findings.map(({ fingerprint, title, severity }) => ({ fingerprint, title, severity })),
+    { fingerprint: "demo-secret-service-role", title: "前端檔案 lib/supabase.ts 用到 service role key", severity: "critical", category: "secrets", source: "rule" },
+    ...findings.map(({ fingerprint, title, severity, category, source }) => ({ fingerprint, title, severity, category, source })),
   ],
 };
 

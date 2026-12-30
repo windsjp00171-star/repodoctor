@@ -72,7 +72,7 @@ def scan(proj: Project) -> list[Finding]:
                 advanced_explanation=f"`{f.path}`：{f.size:,} bytes。",
                 fix_prompt=(f"`{f.path}` 很大（{f.size // 1_000_000} MB）。請先告訴我這個檔案是做什麼用的、程式有沒有讀它，"
                             f"再建議要搬到哪裡（例如雲端儲存、Git LFS，或改成執行時下載）。先不要刪除或搬動。"),
-                rule_id="hygiene.huge_file", file_path=f.path,
+                rule_id="hygiene.huge_file", file_path=f.path, fingerprint_key="huge_file",
             ))
         elif f.ext in config.CODE_EXTS and f.text and ".min." not in f.name:
             n = len(f.lines)
@@ -87,6 +87,7 @@ def scan(proj: Project) -> list[Finding]:
                                 f"3. 不可以動到：函式的行為、對外的網址或 API。\n"
                                 f"4. 驗證：拆完後既有測試全部通過，程式能正常啟動。"),
                     rule_id="hygiene.long_file", file_path=f.path,
+                    fingerprint_key="long_file",   # 標題有行數；不固定的話，多寫一行就會變成「修好了＋新出現」
                 ))
         if _DEAD_NAME_RE.search(f.name):
             out.append(Finding(

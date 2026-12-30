@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { batchFixPrompt, copy, scoreContext } from "@/lib/copy";
-import type { Previous } from "@/lib/improve";
+import { type Previous, rulesOnly } from "@/lib/improve";
 import type { Receipt } from "@/lib/receipt";
 import { CONTACT_URL } from "@/lib/legal";
 import type { Report } from "@/lib/types";
@@ -53,6 +53,8 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
   const unchecked = Object.entries(copy.categories)
     .filter(([k]) => report.category_scores[k] == null && ["skipped", "failed"].includes(covStatus(k) ?? ""))
     .map(([, label]) => label);
+  const incomplete = Object.entries(copy.categories)
+    .filter(([k]) => covStatus(k) === "failed" || (covStatus(k) === "partial" && !(k === "duplication" && rulesOnly(report))));
   const aiSkipped = [...AI_CATS].some((k) => covStatus(k) === "skipped");
 
   return (
@@ -100,8 +102,9 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
           const st = covStatus(k);
           const note =
             v == null
-              ? AI_CATS.has(k) && st === "skipped" ? copy.report.needsAi : copy.report.notApplicable
-              : k === "duplication" && st === "partial" ? copy.report.rulesOnly
+              ? st === "failed" ? copy.report.failed : AI_CATS.has(k) && st === "skipped" ? copy.report.needsAi : copy.report.notApplicable
+              : k === "duplication" && rulesOnly(report) ? copy.report.rulesOnly
+              : st === "partial" ? copy.report.partial
               : k === "secrets" && report.coverage.secrets?.ignored?.length ? copy.report.ignoredExamples(report.coverage.secrets.ignored.length)
               : null;
           return (
@@ -113,6 +116,15 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
           );
         })}
       </div>
+
+      {incomplete.length > 0 && (
+        <details className="-mt-4 text-sm text-muted">
+          <summary className="cursor-pointer">{copy.report.incompleteTitle}</summary>
+          <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+            {incomplete.map(([k, label]) => <li key={k} className="break-words">{label}：{report.coverage[k].note}</li>)}
+          </ul>
+        </details>
+      )}
 
       {aiSkipped && (
         <p className="-mt-4 text-xs text-muted">
