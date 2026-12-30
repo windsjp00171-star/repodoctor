@@ -27,13 +27,13 @@ function Inline({ text }: { text: string }) {
   );
 }
 
-export function FindingCard({ f, advanced, open, context }: { f: Finding; advanced: boolean; open?: boolean; context?: string }) {
+export function FindingCard({ f, id, advanced, open, context }: { f: Finding; id?: string; advanced: boolean; open?: boolean; context?: string }) {
   const lesson = lessonFor(f);
   const terms = lesson.terms;
   const loc = f.file_path ? `${f.file_path}${f.line ? `：第 ${f.line} 行` : ""}` : null;
   return (
-    <details open={open}
-      className={`group rounded-card border bg-surface ${f.severity === "critical" ? "animate-critical border-critical/60" : "border-border"}`}>
+    <details id={id} open={open}
+      className={`group scroll-mt-6 rounded-card border bg-surface ${f.severity === "critical" ? "animate-critical border-critical/60" : "border-border"}`}>
       <summary className="grid cursor-pointer list-none grid-cols-[auto_1fr_auto] items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
         <span className={`whitespace-nowrap rounded border px-2 py-1 font-mono text-xs font-semibold ${SEV_STYLE[f.severity]}`}>
           {SEV_ICON[f.severity]} {copy.severities[f.severity]}

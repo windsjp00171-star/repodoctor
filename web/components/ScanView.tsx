@@ -27,7 +27,7 @@ export function ScanView({ initial, repoName, initialFindings }: { initial: Scan
         .eq("repo_id", scan.repo_id).eq("status", "done").lt("created_at", scan.created_at)
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (!prev) return;
-      const { data: pf } = await supabase.from("findings").select("fingerprint, title, severity, category, source").eq("scan_id", prev.id);
+      const { data: pf } = await supabase.from("findings").select("fingerprint, title, severity, category, source, file_path").eq("scan_id", prev.id);
       if (prev.found && !pf?.length) return;  // 上一次的細節已過保存期限：沒得比，不要誤報「全部都是新問題」
       setPrevious({ score: prev.score, created_at: prev.created_at, category_scores: prev.category_scores ?? {}, coverage: prev.coverage ?? {}, findings: (pf ?? []) as Previous["findings"] });
     })();

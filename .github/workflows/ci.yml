@@ -79,6 +79,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm test
       - run: npm run build
       - name: 套件漏洞（正式環境用到的）
         run: npm audit --omit=dev --audit-level=high

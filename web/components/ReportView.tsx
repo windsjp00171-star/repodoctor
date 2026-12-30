@@ -12,6 +12,7 @@ import { FindingCard } from "./FindingCard";
 import { ImprovePanel } from "./ImprovePanel";
 import { ReceiptPanel } from "./ReceiptPanel";
 import { ScoreRing } from "./ScoreRing";
+import { VerdictPanel } from "./VerdictPanel";
 
 const AI_CATS = new Set(["auth", "drift"]);
 
@@ -96,6 +97,8 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
         </div>
       </div>
 
+      {!expired && <VerdictPanel report={report} previous={previous} context={context} />}
+
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
         {Object.entries(copy.categories).map(([k, label]) => {
           const v = report.category_scores[k];
@@ -143,9 +146,6 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
         <div className={`flex flex-col gap-3 rounded-card border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between ${critical.length ? "border-critical/60" : "border-border"}`}>
           <p className="text-sm sm:min-w-0 sm:flex-1">{copy.report.batchNote(report.findings.length)}</p>
           <div className="flex flex-wrap gap-2">
-            {critical.length > 0 && critical.length < report.findings.length && (
-              <CopyButton text={batchFixPrompt(context, critical)} label={copy.report.batchCritical(critical.length)} />
-            )}
             <CopyButton text={batchFixPrompt(context, report.findings)} label={copy.report.batchAll(report.findings.length)} />
           </div>
         </div>
@@ -153,7 +153,7 @@ export function ReportView({ report, previous, onRescan, expired = false, repoId
 
       <div className="flex flex-col gap-3">
         {report.findings.map((f, i) => (
-          <FindingCard key={f.fingerprint + i} f={f} advanced={advanced} open={i === 0} context={context} />
+          <FindingCard key={f.fingerprint + i} id={`finding-${i}`} f={f} advanced={advanced} open={i === 0} context={context} />
         ))}
       </div>
 

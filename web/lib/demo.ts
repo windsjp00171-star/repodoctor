@@ -85,8 +85,8 @@ export const demoPrevious: Previous = {
   coverage: demoReport.coverage,
   created_at: "2026-11-20T09:30:00Z",
   findings: [
-    { fingerprint: "demo-secret-service-role", title: "前端檔案 lib/supabase.ts 用到 service role key", severity: "critical", category: "secrets", source: "rule" },
-    ...findings.map(({ fingerprint, title, severity, category, source }) => ({ fingerprint, title, severity, category, source })),
+    { fingerprint: "demo-secret-service-role", title: "前端檔案 lib/supabase.ts 用到 service role key", severity: "critical", category: "secrets", source: "rule", file_path: "lib/supabase.ts" },
+    ...findings.map(({ fingerprint, title, severity, category, source, file_path }) => ({ fingerprint, title, severity, category, source, file_path })),
   ],
 };
 

@@ -10,6 +10,7 @@ const SEV_ICON: Record<string, string> = { critical: "▲", high: "●", medium:
 export function ImprovePanel({ report, previous, quick = false }: { report: Report; previous: Previous | null; quick?: boolean }) {
   const im = copy.improve;
   const p = previous ? compare(previous, report) : null;
+  const serious = p?.remaining.filter((f) => f.severity === "critical" || f.severity === "high") ?? [];
   const s = report.summary;
   const next = s.critical ? im.nextCritical(s.critical) : s.high ? im.nextHigh(s.high) : report.findings.length ? im.nextRest : im.nextClean;
   const cats = weakest(report);
@@ -31,16 +32,27 @@ export function ImprovePanel({ report, previous, quick = false }: { report: Repo
               <span className="text-sm">
                 <span className="text-healthy">{im.fixed} {p.fixed.length}</span>・
                 <span className={p.added.length ? "text-high" : ""}>{im.added} {p.added.length}</span>・
-                {im.remaining} {p.remaining}
+                {im.remaining} {p.remaining.length}
               </span>
             </p>
             {p.scopeChanged && <p className="text-sm text-muted">{im.scopeChanged}</p>}
             {p.fixed.length > 0 && (
               <ul className="flex flex-col gap-1 text-sm">
                 {p.fixed.slice(0, 6).map((f, i) => (
-                  <li key={i} className="text-muted"><span className="text-healthy">✓</span> <s>{f.title}</s></li>
+                  <li key={i} className="text-muted"><span className="text-healthy">✓</span> <s>{f.title}</s>{f.ai && "（AI）"}</li>
                 ))}
               </ul>
+            )}
+            {p.fixed.some((f) => f.ai) && <p className="text-xs text-muted">{im.aiFixed}</p>}
+            {serious.length > 0 && (
+              <div className="text-sm">
+                <p className="text-muted">{im.remaining}：</p>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {serious.slice(0, 6).map((f, i) => (
+                    <li key={i}><span className={f.severity === "critical" ? "text-critical" : "text-high"}>{SEV_ICON[f.severity]}</span> {f.title}</li>
+                  ))}
+                </ul>
+              </div>
             )}
             {p.added.length > 0 && (
               <ul className="flex flex-col gap-1 text-sm">
