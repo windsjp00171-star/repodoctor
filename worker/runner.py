@@ -93,7 +93,36 @@ def sync_active_installations():
 
 # ── 2. 跑健檢 ──────────────────────────────────────────────
 
+def _claim_credit(scan_id: str, allow_trial: bool) -> str | None:
+    """用掉一次 AI 健檢的額度，回傳用的是哪一種（recheck / trial / paid），沒有就 None。
+    讀不到時丟出例外，讓這次健檢失敗並退回額度：付了錢的人不可以被默默降成普通健檢。"""
+    try:
+        return supabase.rpc("claim_ai_credit", {"p_scan_id": scan_id, "p_allow_trial": allow_trial}).execute().data
+    except Exception as e:
+        if getattr(e, "code", None) == "PGRST202":   # 函式還不存在（migration 011 還沒跑）＝還沒開始收費
+            return None
+        raise
+
+
+def _release_credit(scan_id: str) -> bool:
+    """把這次健檢用掉的額度還回去；沒有用掉的話什麼都不會發生。"""
+    try:
+        supabase.rpc("release_ai_credit", {"p_scan_id": scan_id}).execute()
+        return True
+    except Exception as e:
+        if getattr(e, "code", None) != "PGRST202":
+            log.exception("release credit of scan %s failed", scan_id)
+        return False
+
+
+def _ai_delivered(report: dict) -> bool:
+    """AI 健檢有沒有真的做到：AI 有被用到，而且最重要的「登入與權限」不是整項失敗。"""
+    auth = report["coverage"].get("auth", {}).get("status", "skipped")
+    return auth not in ("skipped", "failed") and report["token_usage"]["total"]["output_tokens"] > 0
+
+
 def _fail(scan_id: str, msg: str):
+    _release_credit(scan_id)
     supabase.table("scans").update({"status": "failed", "error": msg, "finished_at": _now()}).eq("id", scan_id).execute()
 
 
@@ -135,18 +164,33 @@ def _is_invited(login: str) -> bool:
         return False
 
 
+def _has_ai_key() -> bool:
+    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("GROQ_API_KEY"))
+
+
+def _is_tester(scan: dict) -> bool:
+    allow = _ai_allowlist()
+    if allow is None:
+        return True
+    login = (github_login_of(scan["user_id"]) or "").lower()
+    return login in allow or _is_invited(login)
+
+
+def _trial_allowed(scan: dict) -> bool:
+    """這次可不可以用「首次免費」：開放了、不是受邀的人（他們本來就不用），而且全站名額還沒滿。"""
+    return (config.AI_FREE_TRIAL and not _is_tester(scan)
+            and _count_scans(30, scan["id"], ai_only=True) < config.AI_SCANS_GLOBAL_PER_30_DAYS)
+
+
 def ai_decision(scan: dict) -> tuple[bool, str | None]:
     """這次健檢能不能跑 AI。回傳 (可以嗎, 不行的話寫在報告上的原因)。
     判斷在 worker：網站上勾了 AI 只是「申請」，網站和網址都可以被偽造。"""
     if not scan.get("use_ai"):
         return False, None
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("GROQ_API_KEY")):
+    if not _has_ai_key():
         return False, "AI 健檢還沒開放，這次只跑普通健檢"
-    allow = _ai_allowlist()
-    if allow is not None:
-        login = (github_login_of(scan["user_id"]) or "").lower()
-        if login not in allow and not _is_invited(login):
-            return False, "AI 健檢目前只開放給受邀的測試者，這次只跑普通健檢。想用 AI，可以用自己的金鑰在自己電腦跑開源的健檢引擎"
+    if not _is_tester(scan):
+        return False, "AI 健檢目前只開放給受邀的測試者，這次只跑普通健檢。想用 AI，可以用自己的金鑰在自己電腦跑開源的健檢引擎"
     if _count_scans(30, scan["id"], scan["user_id"], ai_only=True) >= config.AI_SCANS_PER_USER_PER_30_DAYS:
         return False, f"你最近 30 天的 AI 健檢次數已用完（{config.AI_SCANS_PER_USER_PER_30_DAYS} 次），這次只跑普通健檢"
     if _count_scans(30, scan["id"], ai_only=True) >= config.AI_SCANS_GLOBAL_PER_30_DAYS:
@@ -162,11 +206,13 @@ def process_scan(scan: dict):
     if not (repo["user_id"] == scan["user_id"] == inst["user_id"] and inst["status"] == "active"):
         return _fail(scan_id, "這個 repo 不屬於你，或 GitHub App 安裝還沒驗證")
     auto = scan.get("triggered_by") == "auto"
-    if not auto and _over_quota(scan["user_id"], scan_id):
+    credit = _claim_credit(scan_id, _trial_allowed(scan)) if scan.get("use_ai") and _has_ai_key() else None
+    paid = credit in ("paid", "recheck")   # 付費的健檢不受免費次數的限制
+    if not auto and not paid and _over_quota(scan["user_id"], scan_id):
         return _fail(scan_id, f"今天的健檢次數已用完（每天 {config.DAILY_SCANS_PER_USER} 次），明天再試")
-    if _count_scans(1, scan_id) >= config.GLOBAL_SCANS_PER_DAY:
+    if not paid and _count_scans(1, scan_id) >= config.GLOBAL_SCANS_PER_DAY:
         return _fail(scan_id, "今天全站的健檢名額已滿，明天再試")
-    use_ai, ai_off_note = ai_decision(scan)
+    use_ai, ai_off_note = (True, None) if credit else ai_decision(scan)
     if scan.get("use_ai") and not use_ai:
         # 沒跑 AI 的就不要算進 AI 名額
         supabase.table("scans").update({"use_ai": False}).eq("id", scan_id).execute()
@@ -195,6 +241,10 @@ def process_scan(scan: dict):
         return _fail(scan_id, "健檢引擎發生錯誤，我們會查原因")
     finally:
         shutil.rmtree(workdir, ignore_errors=True)   # 掃完立刻刪除程式碼（SPEC 隱私原則）
+
+    if credit and not _ai_delivered(report) and _release_credit(scan_id):
+        note = report["coverage"].setdefault("auth", {"status": "failed", "note": ""})
+        note["note"] = f"{note.get('note') or ''}（AI 沒有檢查完，這次的 AI 健檢次數已經還給你）"
 
     try:
         _save_results(scan_id, scan["user_id"], repo["id"], report, prev_scan_id=repo.get("last_scan_id") if auto else None)
@@ -342,10 +392,17 @@ def queue_auto_scans():
             log.exception("auto scan check for repo %s failed", r["id"])
 
 
+def fail_stuck_scans():
+    """健檢主機中途被關掉時，那一筆會永遠停在「掃描中」，付費的次數也卡著：標成失敗，次數會退回。"""
+    since = (datetime.now(timezone.utc) - timedelta(hours=config.STUCK_SCAN_HOURS)).isoformat()
+    for r in supabase.table("scans").select("id").eq("status", "running").lt("started_at", since).execute().data or []:
+        _fail(r["id"], "健檢主機中途停了，請重新健檢")
+
+
 def tick() -> bool:
     """處理一輪。回傳這一輪有沒有做事。"""
     # 這幾件附帶的事失敗（例如 migration 還沒跑、GitHub 抖一下）不可以連累健檢本身
-    for job in (process_deletion_requests, purge_expired, purge_quick_scans, sync_active_installations, queue_auto_scans):
+    for job in (fail_stuck_scans, process_deletion_requests, purge_expired, purge_quick_scans, sync_active_installations, queue_auto_scans):
         try:
             job()
         except Exception:

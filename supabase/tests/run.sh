@@ -9,3 +9,4 @@ psql -qX -v ON_ERROR_STOP=1 -d $DB -f tests/supabase_stub.sql
 for f in migrations/*.sql; do psql -qX -v ON_ERROR_STOP=1 -d $DB -f "$f"; done
 psql -qX -v ON_ERROR_STOP=1 -d $DB -tA -f tests/rls_test.sql
 psql -qX -v ON_ERROR_STOP=1 -d $DB -tA -f tests/ai_testers_test.sql
+psql -qX -v ON_ERROR_STOP=1 -d $DB -tA -f tests/orders_test.sql

@@ -605,3 +605,111 @@ def test_any_crash_during_a_scan_marks_it_failed_instead_of_stuck_running(monkey
     monkeypatch.setattr(runner, "_fail", lambda sid, msg: failed.append((sid, msg)))
     runner.tick()
     assert failed and failed[0][0] == "s1"
+
+
+# ── 付費與免費的 AI 健檢次數 ──
+
+class _RpcError(Exception):
+    code = "PGRST202"
+
+
+def _credit_run(monkeypatch, credit, *, auth="done", tokens=5, over_quota=False, invited=False, crash=None, use_ai=True):
+    """跑一次健檢，回傳 (呼叫過的額度函式, 有沒有跑 AI, 失敗訊息, 存進去的報告)。"""
+    repo = {"id": "repo-1", "user_id": "u", "full_name": "me/app", "last_scan_id": None,
+            "installations": {"user_id": "u", "status": "active", "github_installation_id": 1}}
+    db = _DB(lambda t, op, a: (repo, None) if t == "repos" else ([], 0))
+    rpcs, ran, saved = [], [], []
+
+    def rpc(name, params):
+        rpcs.append((name, params))
+
+        def execute():
+            if isinstance(credit, Exception):
+                raise credit
+            return type("R", (), {"data": credit if name == "claim_ai_credit" else None})()
+        return type("Q", (), {"execute": staticmethod(execute)})()
+    db.rpc = rpc
+
+    def scan(*a, **k):
+        ran.append(k["use_ai"])
+        if crash:
+            raise crash
+        return {"findings": [], "coverage": {"auth": {"status": auth, "note": "原因"}},
+                "token_usage": {"total": {"output_tokens": tokens}}}
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-" + "y" * 10)
+    monkeypatch.setattr(runner, "supabase", db)
+    monkeypatch.setattr(runner, "_is_tester", lambda s: invited)
+    monkeypatch.setattr(runner, "_over_quota", lambda *a: over_quota)
+    monkeypatch.setattr(runner, "_count_scans", lambda *a, **k: 0)
+    monkeypatch.setattr(github_app, "shallow_clone", lambda *a: None)
+    monkeypatch.setattr(runner, "run_scan", scan)
+    monkeypatch.setattr(runner, "_save_results", lambda *a, **k: saved.append(a[3]))
+    failed = []
+    real_fail = runner._fail
+    monkeypatch.setattr(runner, "_fail", lambda sid, msg: (failed.append(msg), real_fail(sid, msg)))
+    runner.process_scan({"id": "s1", "repo_id": "repo-1", "user_id": "u", "use_ai": use_ai, "triggered_by": "manual"})
+    return [n for n, _ in rpcs], ran, failed, saved
+
+
+@pytest.mark.parametrize("credit", ["paid", "recheck"])
+def test_paid_credit_runs_ai_without_invitation_and_ignores_free_quota(monkeypatch, credit):
+    rpcs, ran, failed, _ = _credit_run(monkeypatch, credit, over_quota=True)
+    assert ran == [True] and not failed
+    assert rpcs == ["claim_ai_credit"]                    # 有做到就不退
+
+
+def test_free_trial_still_obeys_daily_quota_and_is_returned(monkeypatch):
+    rpcs, ran, failed, _ = _credit_run(monkeypatch, "trial", over_quota=True)
+    assert not ran and "次數已用完" in failed[0] and "release_ai_credit" in rpcs
+
+
+def test_no_credit_falls_back_to_rules_only(monkeypatch):
+    assert _credit_run(monkeypatch, None)[1] == [False]
+    assert _credit_run(monkeypatch, None, invited=True)[1] == [True]     # 受邀的人照舊
+
+
+def test_scan_without_ai_never_uses_a_credit(monkeypatch):
+    rpcs, ran, _, _ = _credit_run(monkeypatch, "paid", use_ai=False)
+    assert rpcs == [] and ran == [False]
+
+
+@pytest.mark.parametrize("auth,tokens", [("failed", 5), ("skipped", 5), ("not_applicable", 0)])
+def test_credit_is_returned_when_ai_did_not_deliver(monkeypatch, auth, tokens):
+    rpcs, _, _, saved = _credit_run(monkeypatch, "paid", auth=auth, tokens=tokens)
+    assert rpcs[-1] == "release_ai_credit"
+    assert "已經還給你" in saved[0]["coverage"]["auth"]["note"]
+
+
+@pytest.mark.parametrize("crash", [RuntimeError("boom"), github_app.GitHubError("下載失敗")])
+def test_credit_is_returned_when_scan_fails(monkeypatch, crash):
+    rpcs, _, failed, _ = _credit_run(monkeypatch, "paid", crash=crash)
+    assert failed and rpcs[-1] == "release_ai_credit"
+
+
+def test_before_migration_011_ai_works_as_before(monkeypatch):
+    assert _credit_run(monkeypatch, _RpcError(), invited=True)[1] == [True]
+
+
+def test_unreadable_credit_is_an_error_not_a_silent_downgrade(monkeypatch):
+    with pytest.raises(RuntimeError):                    # tick 會接住、標成失敗並退回次數
+        _credit_run(monkeypatch, RuntimeError("timeout"))
+
+
+def test_free_trial_is_closed_until_launch(monkeypatch):
+    import config
+    monkeypatch.setattr(runner, "_is_tester", lambda s: False)
+    monkeypatch.setattr(runner, "_count_scans", lambda *a, **k: 0)
+    assert runner._trial_allowed(SCAN) is False
+    monkeypatch.setattr(config, "AI_FREE_TRIAL", True)
+    assert runner._trial_allowed(SCAN) is True
+    monkeypatch.setattr(runner, "_count_scans", lambda *a, **k: config.AI_SCANS_GLOBAL_PER_30_DAYS)
+    assert runner._trial_allowed(SCAN) is False
+
+
+def test_stuck_scans_are_failed_so_credits_come_back(monkeypatch):
+    failed = []
+    db = _DB(lambda t, op, a: ([{"id": "old"}], None))
+    monkeypatch.setattr(runner, "supabase", db)
+    monkeypatch.setattr(runner, "_fail", lambda sid, msg: failed.append(sid))
+    runner.fail_stuck_scans()
+    assert failed == ["old"]

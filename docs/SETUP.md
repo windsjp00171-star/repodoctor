@@ -210,6 +210,31 @@
 
 之後改用 Render：Render 的 Environment Variables 一樣加 `ANTHROPIC_API_KEY`、`GROQ_API_KEY`。
 
+## 8. 單次 AI 健檢付款（綠界）
+
+先用綠界的**測試環境**，不會真的扣款。測試環境只有管理員（第 7 節的 `app_admins`）買得到。
+
+1. **資料表**：Supabase → 先確認左上角的專案名稱 → SQL Editor → 貼上 `supabase/migrations/011_orders.sql` 全部內容 → Run
+2. **secrets**：Supabase → Edge Functions → Secrets，新增：
+
+   | 名稱 | 值 |
+   |---|---|
+   | `ECPAY_ENV` | `stage`（正式收款才改成 `production`） |
+   | `ECPAY_MERCHANT_ID`、`ECPAY_HASH_KEY`、`ECPAY_HASH_IV` | 測試用的在[綠界官方文件](https://developers.ecpay.com.tw/2856)「特店測試資料」（模擬銀行 3D 驗證那一組） |
+   | `ECPAY_PRICE` | 售價（整數，新台幣） |
+   | `SITE_URL` | 網站網址，例如 `https://repodoctor-psi.vercel.app` |
+
+3. **部署後端**：Supabase → Edge Functions → Deploy a new function → Via Editor → 名稱一定要是 `ecpay` →
+   貼上 `supabase/functions/ecpay/index.ts` 全部內容 → Deploy →
+   到這個函式的 Details，把 **Verify JWT** 關掉（綠界的通知不會帶登入憑證，函式自己會驗證簽章與登入）
+4. **試買一次**：用管理員帳號開「我的專案」→ 買一次 → 用綠界文件上的測試卡號，簡訊驗證碼固定 `1234` →
+   回到網站看到「付款成功」→ 勾「加上 AI 健檢」跑一次，次數會變成 0
+
+付款沒有開通時：Supabase → Edge Functions → `ecpay` → Logs。`bad signature` 是金鑰填錯；`amount_mismatch` 是金額對不上。
+
+**正式收款前還要做**：換成正式的商店代號與金鑰、`ECPAY_ENV` 改 `production`、隱私權政策與使用條款補上付款與退款、
+確認網站的部署方案允許商業用途。
+
 ## 這一版的限制（之後再做）
 
 - 只支援安裝在**個人帳號**上的 GitHub App；裝在組織上的會被拒絕（要另外確認你是那個組織的成員）
