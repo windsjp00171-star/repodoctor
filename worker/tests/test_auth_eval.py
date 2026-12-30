@@ -1,7 +1,7 @@
 """實測題目本身要正確：標記找得到、計分不會把漏掉的算成抓到。"""
 import pytest
 
-from evals.auth_eval import CASES, build, grade, span
+from evals.auth_eval import CASES, build, dropped_answers, grade, span
 from scanner.ai import auth
 from scanner.files import load_project
 from scanner.findings import Finding
@@ -23,6 +23,13 @@ def test_every_spot_is_sent_and_graded(tmp_path, name):
     assert len(none["missed"]) == sum(s.bad for s in spots) and not none["caught"] and not none["false_alarm"]
     every = grade(tmp_path, spots, at + [_f("db.py", 1)])
     assert not every["missed"] and len(every["false_alarm"]) == sum(not s.bad for s in spots) and len(every["extra"]) == 1
+
+
+def test_dropped_answers_are_visible():
+    """實測要看得出是「AI 沒發現」還是「AI 有發現但被程式丟掉」，不然會猜錯原因。"""
+    kept = _f("a.py", 1)
+    kept.title = "留下的"
+    assert dropped_answers([{"title": "留下的"}, {"title": "丟掉的"}], [kept]) == [{"title": "丟掉的"}]
 
 
 def test_eval_code_does_not_tell_the_answer():

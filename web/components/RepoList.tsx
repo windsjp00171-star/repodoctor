@@ -57,8 +57,10 @@ export function RepoList({ repos, aiEnabled }: { repos: Repo[]; aiEnabled: boole
             <li key={r.id} className="flex items-center gap-3 rounded-card border border-border bg-surface p-4">
               <ScoreRing score={last?.status === "done" ? last.score : null} size={56} />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold" title={r.full_name}>{r.full_name}</div>
-                <div className="truncate text-xs text-muted">
+                {/* 名稱要完整顯示：只看到前幾個字分不出是哪個專案 */}
+                <div className="break-all text-xs text-muted">{r.full_name.split("/")[0]}/</div>
+                <div className="font-semibold leading-snug [overflow-wrap:anywhere]">{r.full_name.split("/").slice(1).join("/")}</div>
+                <div className="text-xs text-muted">
                   {!last ? copy.projects.never
                     : last.status === "done" ? `${copy.projects.lastScan} ${new Date(last.created_at).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" })}`
                     : copy.dashboard[last.status]}
