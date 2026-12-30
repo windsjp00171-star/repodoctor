@@ -1,0 +1,4 @@
+# 綠界的付款通知不會帶 Supabase 的登入憑證，所以平台那一層不檢查；
+# 函式自己檢查：買東西要登入，付款通知要有綠界的簽章。
+[functions.ecpay]
+verify_jwt = false

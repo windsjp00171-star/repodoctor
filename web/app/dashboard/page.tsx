@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { BuyAi } from "@/components/BuyAi";
 import { DeleteMyData } from "@/components/DeleteMyData";
 import { InstallGuide } from "@/components/InstallGuide";
 import { RepoList } from "@/components/RepoList";
 import { copy } from "@/lib/copy";
+import { creditsLeft } from "@/lib/credits";
 import { type HistoryScan, scoreHistory } from "@/lib/history";
 import { createClient } from "@/lib/supabase/server";
-import type { Repo } from "@/lib/types";
+import type { Order, Repo } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const gh = user?.identities?.find((i) => i.provider === "github");
   const githubId = (gh?.identity_data?.provider_id as string | undefined) ?? gh?.id ?? null;
 
-  const [{ data: installs }, full, { data: past }, { data: isAdmin }] = await Promise.all([
+  const [{ data: installs }, full, { data: past }, { data: isAdmin }, { data: orderRows }] = await Promise.all([
     // select("*")：migration 005 還沒跑時少一欄也不會讓整頁讀不到
     supabase.from("installations").select("*").order("created_at"),
     supabase.from("repos")
@@ -36,6 +38,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     supabase.from("scans").select("id, repo_id, score, category_scores, coverage, created_at")
       .eq("status", "done").order("created_at", { ascending: false }).limit(200),
     supabase.rpc("is_admin"),   // 只決定要不要顯示連結，真正的限制在 middleware 與 RLS
+    // 付費的次數；資料表還沒建（migration 011 還沒跑）時 data 是 null，整個付款區塊不顯示
+    supabase.from("orders").select("trade_no, status, used_at, recheck_used_at").order("created_at", { ascending: false }).limit(200),
   ]);
   let repoRows: unknown[] | null = full.data;
   if (full.error) {
@@ -55,6 +59,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     && Date.now() - new Date(i.sync_requested_at).getTime() < 600_000
     && (!i.repos_synced_at || new Date(i.repos_synced_at) < new Date(i.sync_requested_at)));
   const history = Object.fromEntries(repos.map((r) => [r.id, scoreHistory(((past ?? []) as HistoryScan[]).filter((s) => s.repo_id === r.id))]));
+  const orders = orderRows as Order[] | null;
+  const orderStatus = orders?.find((o) => o.trade_no === params.order)?.status ?? null;
   const d = copy.dashboard;
 
   return (
@@ -97,6 +103,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </p>
       ))}
 
+      {orderStatus === "pending" && <AutoRefresh maxMs={120_000} />}
+      {hasActive && orders && <BuyAi {...creditsLeft(orders)} orderStatus={orderStatus} />}
       {hasActive && repos.length > 0 && <RepoList repos={repos} history={history} aiEnabled={process.env.NEXT_PUBLIC_AI_ENABLED === "true"} />}
       {hasActive && repos.length === 0 && <p className="text-muted">{d.noRepos}</p>}
       {hasActive && (

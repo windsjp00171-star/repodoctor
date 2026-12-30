@@ -65,6 +65,14 @@ export interface Report {
   cost: { input_tokens: number; output_tokens: number; cost_usd: number; cost_twd: number };
 }
 
+/** 自己的訂單（RLS：只查得到自己的，也只能看）。 */
+export interface Order {
+  trade_no: string;
+  status: "pending" | "paid" | "refunded";
+  used_at: string | null;
+  recheck_used_at: string | null;
+}
+
 const SEV_ORDER: Severity[] = ["critical", "high", "medium", "low"];
 
 export function toReport(scan: ScanRow, findings: Finding[]): Report {

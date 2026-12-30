@@ -15,6 +15,7 @@ Claude Code 的修復指令。**只讀不寫**——不改使用者的程式、�
 | 健檢引擎 | `worker/scanner/`、`worker/cli.py` | 給一個資料夾，吐一份報告 |
 | 雲端 worker | `worker/runner.py`、`worker/github_app.py` | 從 Supabase 拿待辦 → 驗證 GitHub 安裝 → 唯讀淺層 clone → 健檢 → 寫回 → 刪掉程式碼。目前用 GitHub Actions 免費跑（`.github/workflows/worker.yml`，由 `supabase/migrations/002` 的 trigger 叫醒）；之後可改 Render 常駐，見 SETUP 5B |
 | 網站 | `web/`（Next.js） | GitHub 登入、安裝 App、選 repo、Realtime 看進度、報告 |
+| 付款後端 | `supabase/functions/ecpay/` | 綠界：建立訂單、驗證付款通知。Supabase Edge Function，不用任何套件 |
 | 資料庫 | `supabase/migrations/` | SPEC 五張表，全部開 RLS |
 
 ### 信任邊界（改這幾個地方要特別小心）
@@ -23,6 +24,8 @@ Claude Code 的修復指令。**只讀不寫**——不改使用者的程式、�
   網址參數和前端都可以被偽造，worker 是唯一可信的一方。
 - 使用者的 GitHub 帳號一律從 `auth.identities` 讀，不讀 `user_metadata`（使用者自己改得到）。
 - GitHub token 只放在 git 的 http header，不放進 clone 網址（不會寫進 `.git/config` 或錯誤訊息）。
+- **只有綠界伺服器的通知（簽章、商店代號、金額都對）能開通訂單**；瀏覽器跳回來的結果一律不相信。綠界金鑰與售價只放 Supabase secrets。
+- AI 健檢的次數由 worker 扣（`claim_ai_credit`）、失敗就退（`release_ai_credit`）；網站上的剩餘次數只是顯示。
 - 欄位層級權限寫在 migration 裡；`supabase/tests/run.sh` 用一般 Postgres 驗 RLS，改 migration 要跑。
 - 沒登入的人只能透過 security definer 函式碰資料：`badge_status`（只回分數）、`request_quick_scan`／`quick_scan_status`（免登入秒檢）。新增這類函式要寫 RLS 測試證明它不會多給。
 
@@ -47,7 +50,7 @@ pytest
 適用範圍標在後面。標「Phase 1」的現在還沒有對應的程式碼，寫進來是為了之後不用再找。
 
 - **worker：只在 `worker/db.py` 建立 Supabase client，其他地方一律 `from db import supabase`**（現在適用）
-- **service role key 只能出現在 worker，絕不能出現在前端任何檔案**（現在適用：worker 以外不准出現）
+- **service role key 只能出現在 worker 與付款後端（`supabase/functions/ecpay`），絕不能出現在前端任何檔案**（現在適用：這兩處以外不准出現）
 - 前端只在 `lib/supabase/client.ts` 與 `lib/supabase/server.ts` 建立 Supabase client（Phase 1）
 - 登入保護只在 `middleware.ts` 統一處理，頁面裡不各自寫登入檢查（Phase 1）
 - 顏色、圓角、間距只用設計 token，元件裡不出現寫死的色碼（Phase 1）

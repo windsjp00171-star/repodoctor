@@ -104,6 +104,8 @@ AUTO_SCAN_EVERY_HOURS = 24          # 自動健檢：同一個 repo 最多多久
 # 名單有兩份，任一份有就可以用：網站管理頁的 ai_testers 表，和環境變數 AI_ALLOWLIST（GitHub 帳號，逗號分隔）。沒設＝沒有人能在網站上用 AI；設成 * ＝所有人。
 # 其他人想用 AI：用自己的金鑰在自己電腦跑開源的健檢引擎（python -m cli），金鑰不經過我們。
 AI_SCANS_PER_USER_PER_30_DAYS = 20  # 受邀的人也有上限，避免一個人把額度用完
+AI_FREE_TRIAL = False               # 每個帳號一次免費 AI 健檢。正式開放收費時才改成 True（每次的 AI 費用是站長出的）
+STUCK_SCAN_HOURS = 2                # 健檢主機中途被關掉的健檢，過這麼久就標成失敗（主機一次最多跑 30 分鐘）
 AI_SCANS_GLOBAL_PER_30_DAYS = 100   # 全站 AI 健檢上限：Anthropic 帳戶就算還有錢，也不會一次被用光
 RETENTION_DAYS = 90                 # 健檢細節（findings）保存天數，隱私權政策寫的就是這個數字
 IGNORE_FILE = ".repodoctorignore"     # 使用者標記「這是範例、不要當成真的金鑰」的檔案清單（只影響金鑰檢查）
