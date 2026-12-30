@@ -26,8 +26,10 @@ export default async function Admin() {
         <Link href="/dashboard" className="text-sm text-muted hover:text-text">{a.back}</Link>
       </header>
       <AiSpend rows={spend.error ? null : spend.data} partial={(spend.count ?? 0) > (spend.data?.length ?? 0)} now={now} />
-      <h2 className="text-lg font-bold">{a.testers}</h2>
-      <p className="text-muted">{a.lead}</p>
+      <div className="flex flex-col gap-2">
+        <h2 className="text-lg font-bold">{a.testers}</h2>
+        <p className="text-muted">{a.lead}</p>
+      </div>
       {/* 讀不到不可以顯示成「名單是空的」 */}
       {error ? (
         <p role="alert" className="rounded-card border border-critical/60 bg-surface p-4 text-sm text-critical">{a.loadFailed}</p>

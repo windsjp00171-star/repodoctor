@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### 首頁放同業比較
+- 首頁新增精簡比較表：價格、免費給什麼、檢查什麼、有沒有中文說明，手機不用左右滑；下面連到 `/compare` 完整版
 ### 管理後台看 AI 花費
 - `/admin` 最上面新增「AI 花費」：今天與這個月各花多少、幾次，免費和付費分開，附 Anthropic 帳單頁連結看真實餘額；頁面改名「管理後台」
 - 新增 `supabase/migrations/013_admin_reads_spend.sql`：管理員可以讀（不能改）`ai_spend`，要先在 SQL Editor 執行

@@ -38,11 +38,14 @@ test("管理頁的 AI 花費：台灣時間分日分月，免費和付費分開"
 });
 
 test("比較頁：台幣換算、來源與次數", async () => {
-  const { rivals, twd, rivalCopy } = await import("../lib/rivals.ts");
+  const { rivals, twd, rivalCopy, onceRange, mainPrice } = await import("../lib/rivals.ts");
   assert.deepEqual([9, 19, 29, 49].map(twd), [290, 610, 930, 1570]);
   for (const r of rivals) assert.ok(r.url.startsWith("https://") && r.prices.length, r.name);
   const daily = readFileSync(new URL("../../worker/config.py", import.meta.url), "utf8").match(/^DAILY_SCANS_PER_USER = (\d+)/m)[1];
   assert.ok(rivalCopy.us.free.includes(`每天 ${daily} 次`));
+  assert.ok(rivalCopy.home.us.free.includes(`每天 ${daily} 次`));
+  assert.deepEqual(onceRange(), [290, 930]);
+  assert.deepEqual(rivals.map(mainPrice), ["約 NT$930／次", "約 NT$290／次", "約 NT$610／次", "約 NT$290／月起", "約 NT$930／月起"]);
 });
 
 test("每一步的狀態", () => {

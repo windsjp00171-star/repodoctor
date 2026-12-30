@@ -6,7 +6,7 @@ const s = copy.admin.spend;
 function Row({ label, free, paid }: { label: string; free: Sum; paid: Sum }) {
   return (
     <tr className="border-t border-border">
-      <th scope="row" className="px-4 py-3 font-semibold">{label}</th>
+      <th scope="row" className="whitespace-nowrap px-4 py-3 font-semibold">{label}</th>
       {[free, paid].map((x, i) => (
         <td key={i} className="px-4 py-3">
           <span className="block font-semibold">{s.money(x.twd)}</span>
