@@ -472,10 +472,13 @@ def _downgrade(f: Finding, note: str):
 
 
 def verify(findings: list[Finding], ctx_text: str, units: list[Unit], ai: AIClient) -> tuple[list[Finding], str, str | None]:
-    """緊急／高風險的問題再查證一次。回傳 (留下的問題, 給報告看的說明, 失敗原因)。"""
+    """緊急／高風險的問題再查證一次。回傳 (留下的問題, 給報告看的說明, 失敗原因)。
+
+    第一次就沒把握（low）的，要查證確認才留；其他的不確定時留著但降一級。"""
     targets = [f for f in findings if f.severity in _DOWN]
     if not targets:
         return findings, "", None
+    weak = [f for f in targets if f.confidence == "low"]
     # 先放問題所在的那幾段（一定是完整程式碼），還有空間再放同檔案的其他段
     here = [u for u in units if any(u.span.path == f.file_path and u.span.start <= (f.line or 0) <= u.span.end for f in targets)]
     near = [u for u in units if u not in here and u.paths & {f.file_path for f in targets}]
@@ -494,6 +497,7 @@ def verify(findings: list[Finding], ctx_text: str, units: list[Unit], ai: AIClie
         for f in targets:
             if f.severity == "critical":
                 _downgrade(f, "這個問題還沒有經過第二次查證，請自己確認一次。")
+        findings = [f for f in findings if not any(f is w for w in weak)]
         return findings, f"；{len(targets)} 個嚴重問題沒有完成第二次查證", str(e)
 
     verdicts = {v["id"]: v for v in data.get("verdicts", [])}
@@ -503,7 +507,11 @@ def verify(findings: list[Finding], ctx_text: str, units: list[Unit], ai: AIClie
         if v["verdict"] == "refuted":
             refuted.append(f)
         elif v["verdict"] == "confirmed":
+            if f.confidence == "low":
+                f.confidence = "medium"
             f.advanced_explanation += "\n\n第二次查證：確認。"
+        elif f.confidence == "low":
+            refuted.append(f)                # 兩次都沒把握：不報
         else:
             unsure += 1
             _downgrade(f, f"第二次查證無法完全確定，所以降了一級，請自己確認一次。{v['reason']}")
@@ -535,7 +543,7 @@ def run(proj: Project, ai: AIClient, masker: Masker) -> tuple[list, dict]:
         sent_text += body + "\n\n"
         data, bad = _check_evidence(data, _sent_lines(prompt))
         no_evidence += bad
-        fs, d = to_findings(data, "auth", "ai.auth", {p for s in sent_files for p in s.split("\0")})
+        fs, d = to_findings(data, "auth", "ai.auth", {p for s in sent_files for p in s.split("\0")}, keep_low=tuple(_DOWN))
         findings += fs
         for k, v in d.items():
             dropped[k] = dropped.get(k, 0) + v

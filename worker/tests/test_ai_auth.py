@@ -158,6 +158,19 @@ def test_failed_second_opinion_keeps_finding_but_says_so(shop, monkeypatch):
     assert r["coverage"]["auth"]["status"] == "partial" and "連不上" in r["coverage"]["auth"]["note"]
 
 
+@pytest.mark.parametrize("verdicts,kept", [
+    ([{"id": 1, "verdict": "confirmed", "reason": "走得通"}], True),
+    ([{"id": 1, "verdict": "uncertain", "reason": ""}], False),
+    ([], False),
+    (AICheckError("連不上 Claude API"), False),
+])
+def test_unsure_serious_finding_needs_confirmation(shop, monkeypatch, verdicts, kept):
+    """回歸：AI 有發現「金額相信瀏覽器」但自己填低信心，還沒查證就被丟掉。"""
+    r, sent = _run(shop, monkeypatch, [_finding(confidence="low")], verdicts)
+    assert [c for c, _ in sent] == ["auth", "auth_verify"]
+    assert [f["confidence"] for f in _auth(r)] == (["medium"] if kept else [])
+
+
 def test_medium_findings_do_not_pay_for_second_opinion(shop, monkeypatch):
     r, sent = _run(shop, monkeypatch, [_finding(severity="medium")])
     assert len(_auth(r)) == 1 and [c for c, _ in sent] == ["auth"]

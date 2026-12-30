@@ -70,15 +70,17 @@ def unsafe_fix_prompt(text: str) -> bool:
     return bool(_UNSAFE_PROMPT.search(text or ""))
 
 
-def to_findings(data: dict, category: str, rule_id: str, sent_files: set[str]) -> tuple[list[Finding], dict]:
+def to_findings(data: dict, category: str, rule_id: str, sent_files: set[str],
+                keep_low: tuple[str, ...] = ()) -> tuple[list[Finding], dict]:
     """把 AI 回答轉成 Finding。會丟掉：低信心的、引用了沒送過的檔案的（模型自己編的）、
-    修復指令裡有危險指令的（可能是被健檢的程式碼裡藏了 prompt injection）。"""
+    修復指令裡有危險指令的（可能是被健檢的程式碼裡藏了 prompt injection）。
+    keep_low：這幾種嚴重程度就算低信心也先留著，由呼叫的人再查證（沒查證確認就不可以放進報告）。"""
     out, dropped = [], {"low_confidence": 0, "unknown_file": 0, "unsafe_prompt": 0}
     for item in data.get("findings", []):
         if unsafe_fix_prompt(item.get("fix_prompt", "")):
             dropped["unsafe_prompt"] += 1
             continue
-        if item.get("confidence") == "low":
+        if item.get("confidence") == "low" and item.get("severity") not in keep_low:
             dropped["low_confidence"] += 1
             continue
         path = item.get("file_path", "").removeprefix("./")
