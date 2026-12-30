@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### 變更
+- 準確率實測會印出「AI 有提到但沒報」的答案與第二次查證的理由，並加上欄位意思明確的金額題與數量陷阱，用來查「訂單金額」為什麼不穩定
 ### 新增
 - 受邀名單管理頁（`/admin`）：管理員在網站上新增、移除可以用 AI 健檢的 GitHub 帳號，不用再改 GitHub secret；不是管理員的人看到的是 404
   - 資料庫新增 `app_admins`、`ai_testers` 兩張表與 `is_admin()`（`supabase/migrations/010_ai_testers.sql`），RLS 測試在 `supabase/tests/ai_testers_test.sql`

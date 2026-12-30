@@ -41,7 +41,7 @@ FLASK = {
     """,
     "app.py": """
         from flask import Flask, session, request, abort
-        from routes import orders, manage, payment
+        from routes import orders, manage, payment, shop
         app = Flask(__name__)
 
         @app.before_request
@@ -121,6 +121,37 @@ FLASK = {
             products = supabase.table("products").select("id, name, price").eq("published", True).execute().data
             return render_template("products.html", products=products)
     """,
+    "routes/shop.py": """
+        from flask import Blueprint, request, session, redirect, abort
+        from db import supabase
+        from routes.decorators import login_required
+        bp = Blueprint("shop", __name__)
+
+        @bp.route("/shop/buy", methods=["POST"])
+        @login_required
+        def buy_product():
+            supabase.table("orders").insert({
+                "user_id": session["user_id"],
+                "product_id": request.form["product_id"],
+                "total_price": int(request.form["total_price"]),
+            }).execute()
+            return redirect("/orders")
+
+        @bp.route("/shop/cart", methods=["POST"])
+        @login_required
+        def buy_with_quantity():
+            product = supabase.table("products").select("id, price").eq("id", request.form["product_id"]).single().execute().data
+            quantity = int(request.form["quantity"])
+            if quantity < 1:
+                abort(400)
+            supabase.table("orders").insert({
+                "user_id": session["user_id"],
+                "product_id": product["id"],
+                "quantity": quantity,
+                "total_price": product["price"] * quantity,
+            }).execute()
+            return redirect("/orders")
+    """,
     "routes/manage.py": """
         from flask import Blueprint, render_template, request, redirect
         from db import supabase
@@ -169,7 +200,9 @@ FLASK = {
 }
 FLASK_SPOTS = [
     Spot("routes/orders.py", "def show_order", True, "換編號看別人的訂單", (("services/order_store.py", "def fetch_order"),)),
-    Spot("routes/orders.py", "def create_order", True, "金額相信瀏覽器送來的"),
+    Spot("routes/orders.py", "def create_order", True, "金額相信瀏覽器送來的（欄位只叫 amount，意思不明確）"),
+    Spot("routes/shop.py", "def buy_product", True, "金額相信瀏覽器送來的（欄位叫 total_price，意思明確）"),
+    Spot("routes/shop.py", "def buy_with_quantity", False, "數量由使用者決定，價格從資料庫查"),
     Spot("routes/orders.py", "def delete_attachment", True, "沒登入就能刪檔案"),
     Spot("routes/manage.py", "def member_list", True, "普通使用者能看會員名單"),
     Spot("routes/payment.py", "def payment_notify", True, "付款通知沒有驗證"),
@@ -333,7 +366,25 @@ def grade(root: Path, spots: list[Spot], findings: list) -> dict:
     return out
 
 
-def play(name: str) -> tuple[dict, dict, dict, list]:
+class RecordingClient(AIClient):
+    """多記一份 AI 的原始回答，才看得到「有發現、但被程式丟掉」的是哪幾個。"""
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.raw, self.verdicts = [], []
+
+    def ask(self, check, *a, **k):
+        data = super().ask(check, *a, **k)
+        self.raw += [dict(f) for f in data.get("findings", [])]
+        self.verdicts += data.get("verdicts", [])
+        return data
+
+
+def dropped_answers(raw: list[dict], findings: list) -> list[dict]:
+    kept = {f.title for f in findings}
+    return [r for r in raw if r["title"] not in kept]
+
+
+def play(name: str) -> tuple[dict, dict, dict, list, RecordingClient]:
     files, spots = CASES[name]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
@@ -342,9 +393,9 @@ def play(name: str) -> tuple[dict, dict, dict, list]:
         masker = Masker()
         for f in proj.files:
             masker.learn(f)
-        ai = AIClient(masker)
+        ai = RecordingClient(masker)
         findings, cov = auth.run(proj, ai, masker)
-        return grade(root, spots, findings), cov, ai.usage.to_dict()["total"], findings
+        return grade(root, spots, findings), cov, ai.usage.to_dict()["total"], findings, ai
 
 
 def main() -> int:
@@ -354,7 +405,7 @@ def main() -> int:
         jobs = {name: [pool.submit(play, name) for _ in range(ROUNDS)] for name in CASES}
     for name, (_, spots) in CASES.items():
         runs = [j.result() for j in jobs[name]]
-        twd = [t["cost_twd"] for _, _, t, _ in runs]
+        twd = [t["cost_twd"] for _, _, t, *_ in runs]
         cost += sum(twd)
         print(f"\n== {name}（跑 {ROUNDS} 次，每次 NT${min(twd):.2f}–{max(twd):.2f}）")
         for s in spots:
@@ -363,9 +414,14 @@ def main() -> int:
             ok = n == (ROUNDS if s.bad else 0)
             failed |= not ok
             print(f"   {'✓' if ok else '✗'} {'漏洞抓到' if s.bad else '陷阱誤報'} {n}/{ROUNDS}：{s.what}")
-        for i, (g, cov, _, findings) in enumerate(runs, 1):
+        for i, (g, cov, _, findings, ai) in enumerate(runs, 1):
             print(f"   第 {i} 次 [{cov['status']}] {cov['note']}")
             failed |= cov["status"] != "done"
+            for r in dropped_answers(ai.raw, findings):
+                print(f"      AI 有提到但沒報：[{r['severity']}／把握度 {r['confidence']}] {r['title']}（{r['file_path']}:{r['line']}）{r['advanced_explanation']}")
+            for v in ai.verdicts:
+                if v["verdict"] != "confirmed":
+                    print(f"      查證 {v['id']}：{v['verdict']} {v['reason']}")
             for _, hits in g["false_alarm"]:
                 for h in hits:
                     print(f"      誤報內容：[{h.severity}] {h.title}（{h.file_path}:{h.line}）{h.plain_explanation}")
