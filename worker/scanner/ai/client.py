@@ -91,8 +91,14 @@ class AIClient:
             self._client = anthropic.Anthropic(max_retries=3)
         return self._client
 
-    def ask(self, check: str, system: str, user: str, schema: dict) -> dict:
-        """送一次請求，回傳符合 schema 的 dict。user 必須已經過 masker.mask()。"""
+    def estimate_twd(self, check: str, chars: int) -> float:
+        """送出這麼多字元大約要多少台幣（免費額度的服務回 0）。"""
+        u = {"input_tokens": int(chars / config.CHARS_PER_TOKEN_ESTIMATE), "output_tokens": config.EST_OUTPUT_TOKENS}
+        return cost_usd(config.AI_CHECKS[check]["model"], u, provider_of(check)) * config.USD_TO_TWD
+
+    def ask(self, check: str, system: str, user: str, schema: dict, reserve_twd: float = 0.0) -> dict:
+        """送一次請求，回傳符合 schema 的 dict。user 必須已經過 masker.mask()。
+        reserve_twd：花費上限裡要留給後面步驟的錢。"""
         cfg = config.AI_CHECKS[check]
         try:
             self.masker.assert_clean(system + "\n" + user)
@@ -105,18 +111,21 @@ class AIClient:
         est_in = int((len(system) + len(user)) / config.CHARS_PER_TOKEN_ESTIMATE)
         if self.usage.total_tokens + est_in > config.MAX_TOKENS_PER_SCAN:
             raise BudgetExceeded(f"預估會超過單次健檢上限 {config.MAX_TOKENS_PER_SCAN:,} token，已停止")
+        prov = provider_of(check)
+        est = self.estimate_twd(check, len(system) + len(user))
+        spent = sum(c["cost_usd"] for c in self.usage.calls) * config.USD_TO_TWD
+        if est and spent + est > config.MAX_COST_TWD_PER_SCAN - reserve_twd:
+            raise BudgetExceeded(f"預估會超過單次健檢的 AI 花費上限（約 NT${config.MAX_COST_TWD_PER_SCAN:g}），已停止")
 
         if self.dry_run:
-            est_out = 1500
-            u = {"input_tokens": est_in, "output_tokens": est_out}
-            prov = provider_of(check)
+            u = {"input_tokens": est_in, "output_tokens": config.EST_OUTPUT_TOKENS}
             self.usage.calls.append({"check": check, "provider": prov, "model": cfg["model"], **u,
                                      "cost_usd": round(cost_usd(cfg["model"], u, prov), 6)})
             self.payloads.append({"check": check, "provider": prov, "model": cfg["model"], "chars": len(user),
                                   "est_input_tokens": est_in, "system": system, "user": user})
             return {"findings": [], "notes": "（dry-run：沒有呼叫 API）"}
 
-        if provider_of(check) == "groq":
+        if prov == "groq":
             return self._ask_groq(check, cfg, system, user, schema)
         return self._ask_anthropic(check, cfg, system, user, schema)
 

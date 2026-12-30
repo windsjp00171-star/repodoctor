@@ -11,7 +11,10 @@ AI_PROVIDERS = {
                   "url": "https://api.groq.com/openai/v1/chat/completions"},
 }
 AI_CHECKS = {
-    "auth":        {"provider": "anthropic", "model": "claude-sonnet-5-5",   "effort": "medium", "max_tokens": 16000},
+    "auth":        {"provider": "anthropic", "model": "claude-sonnet-5-5",   "effort": "medium", "max_tokens": 16000,
+                    "max_input_chars": 130_000},
+    "auth_verify": {"provider": "anthropic", "model": "claude-sonnet-5-5",   "effort": "medium", "max_tokens": 8000,
+                    "max_input_chars": 90_000},
     # Groq 免費方案每分鐘只有約 8,000 token（2026-11 查 console.groq.com/docs/rate-limits），
     # 所以單次送出壓在 12,000 字元（約 4,000 token），留空間給回答。
     "duplication": {"provider": "groq", "model": "openai/gpt-oss-120b", "effort": "low", "max_tokens": 3000,
@@ -45,6 +48,8 @@ USD_TO_TWD = 32.0  # 2026-11-22 使用者決定
 
 # ── 成本上限 ──
 MAX_TOKENS_PER_SCAN = 250_000       # 單次健檢所有 AI 呼叫（輸入＋輸出）合計
+MAX_COST_TWD_PER_SCAN = 20.0        # 單次健檢的 AI 花費上限（每次呼叫前用預估值檢查，所以是「約」）
+EST_OUTPUT_TOKENS = 3_000           # 預估花費時，每次回答算多少 token
 MAX_INPUT_CHARS_PER_CALL = 150_000  # 單次請求送出的字元數（約 4–5 萬 token）
 
 
@@ -53,6 +58,17 @@ def max_input_chars(check: str) -> int:
     return AI_CHECKS[check].get("max_input_chars", MAX_INPUT_CHARS_PER_CALL)
 MAX_CALLS_PER_CHECK = 4             # 一個檢查項目最多拆成幾次呼叫
 CHARS_PER_TOKEN_ESTIMATE = 3.0      # --dry-run 的粗估（程式碼約 3–4 字元一個 token）
+
+# ── 登入與權限檢查要送多少程式碼 ──
+AUTH_MAX_BLOCK_LINES = 160          # 一段路由最多幾行（超過會標明後面沒附上；整檔型的會切成好幾段）
+AUTH_CALLEE_LINES = 60              # 路由呼叫到的函式，每個最多幾行
+AUTH_MAX_CALLEES = 4                # 每段路由最多附幾個被呼叫的函式
+AUTH_SHARED_CALLEE_MIN = 4          # 被幾段路由共用就改放背景（只送一次，省 token）
+AUTH_MAX_CONTEXT_CHARS = 25_000     # 背景（全域保護、資料庫權限規則、共用函式）每次請求都要帶，所以要有上限
+AUTH_BRIEF_LINES = 8                # 摘要裡，跟權限有關的行最多留幾行
+AUTH_DEEP_CHARS_STEPS = (350_000, 300_000, 250_000, 200_000, 150_000, 110_000, 75_000, 50_000, 25_000)  # 不能全部讀完整時，依序試「讀完整」的總量
+AUTH_VERIFY_CODE_CHARS = 60_000     # 第二次查證最多附多少程式碼
+AUTH_VERIFY_RESERVE_TWD = 3.0       # 花費上限裡留給「第二次查證」的部分
 
 # ── 檔案走訪 ──
 SKIP_DIRS = {

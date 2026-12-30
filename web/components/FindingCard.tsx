@@ -44,10 +44,10 @@ export function FindingCard({ f, advanced, open, context }: { f: Finding; advanc
         </span>
       </summary>
       <div className="flex flex-col gap-3 px-4 pb-4">
-        <p className="leading-relaxed"><Inline text={f.plain_explanation} /></p>
+        <p className="whitespace-pre-line leading-relaxed"><Inline text={f.plain_explanation} /></p>
         {advanced && (
           <div className="flex flex-col gap-2 text-sm text-muted">
-            <p><Inline text={f.advanced_explanation} /></p>
+            <p className="whitespace-pre-line"><Inline text={f.advanced_explanation} /></p>
             {loc && <p className="font-mono text-xs">{loc}</p>}
             {f.masked_snippet && <pre className="overflow-x-auto rounded-md border border-border bg-bg p-2 font-mono text-xs text-text">{f.masked_snippet}</pre>}
           </div>
