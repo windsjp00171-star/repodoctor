@@ -124,6 +124,17 @@ def _ai_allowlist() -> set[str] | None:
     return {x.strip().lower() for x in raw.split(",") if x.strip()}
 
 
+def _is_invited(login: str) -> bool:
+    """網站管理頁的受邀名單。讀不到時當作沒受邀（AI 要花錢，寧可擋下），但留紀錄。"""
+    if not login:
+        return False
+    try:
+        return bool(supabase.table("ai_testers").select("github_login").eq("github_login", login).execute().data)
+    except Exception:
+        log.exception("read ai_testers failed")
+        return False
+
+
 def ai_decision(scan: dict) -> tuple[bool, str | None]:
     """這次健檢能不能跑 AI。回傳 (可以嗎, 不行的話寫在報告上的原因)。
     判斷在 worker：網站上勾了 AI 只是「申請」，網站和網址都可以被偽造。"""
@@ -134,7 +145,7 @@ def ai_decision(scan: dict) -> tuple[bool, str | None]:
     allow = _ai_allowlist()
     if allow is not None:
         login = (github_login_of(scan["user_id"]) or "").lower()
-        if login not in allow:
+        if login not in allow and not _is_invited(login):
             return False, "AI 健檢目前只開放給受邀的測試者，這次只跑普通健檢。想用 AI，可以用自己的金鑰在自己電腦跑開源的健檢引擎"
     if _count_scans(30, scan["id"], scan["user_id"], ai_only=True) >= config.AI_SCANS_PER_USER_PER_30_DAYS:
         return False, f"你最近 30 天的 AI 健檢次數已用完（{config.AI_SCANS_PER_USER_PER_30_DAYS} 次），這次只跑普通健檢"
@@ -238,6 +249,9 @@ def process_deletion_requests():
     rows = supabase.table("profiles").select("id").not_.is_("delete_requested_at", "null").limit(50).execute().data
     for row in rows:
         try:
+            login = (github_login_of(row["id"]) or "").lower()
+            if login:   # 受邀名單用帳號記，不會跟著 auth 帳號連帶刪除，要自己刪
+                supabase.table("ai_testers").delete().eq("github_login", login).execute()
             supabase.auth.admin.delete_user(row["id"])
             log.info("deleted account %s", row["id"])
         except Exception:

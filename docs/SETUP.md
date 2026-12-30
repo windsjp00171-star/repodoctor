@@ -185,8 +185,16 @@
 3. 放進 GitHub secrets，Name：`ANTHROPIC_API_KEY`
 
 **誰能用 AI（還沒串金流，AI 的錢是你出的）**
-- 新增 secret `AI_ALLOWLIST`，填可以用 AI 的 GitHub 帳號，用逗號分隔，例如 `你的帳號,朋友A`
-- **沒設＝沒有人能在網站上用 AI**（勾了也只跑規則掃描，報告上寫原因）；填 `*` 才是開放給所有人
+- **平常用網站加人**：用管理員帳號登入 → 右上角「受邀名單」（`/admin`），新增、移除都在那裡，下一次健檢就生效
+- 第一次設定管理員：先跑 `supabase/migrations/010_ai_testers.sql`，再到 SQL Editor 執行（帳號換成你的，全部小寫）：
+  ```sql
+  insert into public.app_admins (user_id)
+  select user_id from auth.identities
+  where provider = 'github' and lower(identity_data ->> 'user_name') = '你的帳號'
+  on conflict do nothing;
+  ```
+- 備用：secret `AI_ALLOWLIST` 仍然有效（兩份任一份有就能用），填可以用 AI 的 GitHub 帳號，用逗號分隔，例如 `你的帳號,朋友A`
+- **兩份都沒有＝沒有人能在網站上用 AI**（勾了也只跑普通健檢，報告上寫原因）；secret 填 `*` 才是開放給所有人
 - 受邀的人也有上限：每人最近 30 天 20 次、全站 100 次（`worker/config.py`）
 - 單次健檢的 AI 花費上限約 NT$20（`MAX_COST_TWD_PER_SCAN`）；大型專案會先完整讀風險高的功能，其他只看入口和權限相關的行
 - 全站每天最多 150 次健檢（不分有沒有 AI），保護 GitHub Actions 分鐘數

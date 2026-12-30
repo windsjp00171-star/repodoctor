@@ -114,11 +114,21 @@ def test_deletion_requests_delete_auth_users(monkeypatch):
         auth = type("A", (), {"admin": type("Adm", (), {"delete_user": staticmethod(lambda uid: deleted.append(uid))})()})()
 
         def table(self, name):
+            if name == "ai_testers":
+                return Removed([])
             assert name == "profiles"
             return FakeQuery([{"id": "u1"}, {"id": "u2"}])
+
+    class Removed(FakeQuery):
+        def eq(self, k, v):
+            invites_removed.append((k, v))
+            return self
+    invites_removed = []
+    monkeypatch.setattr(runner, "github_login_of", lambda uid: {"u1": "Alice"}.get(uid))
     monkeypatch.setattr(runner, "supabase", DB())
     runner.process_deletion_requests()
     assert deleted == ["u1", "u2"]
+    assert invites_removed == [("github_login", "alice")]      # 受邀名單上的帳號也要一起刪
 
 
 def test_one_failed_deletion_does_not_stop_the_others(monkeypatch):
@@ -134,6 +144,7 @@ def test_one_failed_deletion_does_not_stop_the_others(monkeypatch):
 
         def table(self, name):
             return FakeQuery([{"id": "u1"}, {"id": "u2"}])
+    monkeypatch.setattr(runner, "github_login_of", lambda uid: None)
     monkeypatch.setattr(runner, "supabase", DB())
     runner.process_deletion_requests()
     assert deleted == ["u2"]
@@ -260,7 +271,7 @@ class CountQuery(FakeQuery):
         return type("R", (), {"data": [], "count": self.counts.get(key, 0)})()
 
 
-def _ai_env(monkeypatch, allow, counts=None):
+def _ai_env(monkeypatch, allow, counts=None, invited=()):
     monkeypatch.setenv("GROQ_API_KEY", "test-" + "y" * 10)
     if allow is None:
         monkeypatch.delenv("AI_ALLOWLIST", raising=False)
@@ -270,8 +281,26 @@ def _ai_env(monkeypatch, allow, counts=None):
 
     class DB:
         def table(self, name):
+            if name == "ai_testers":
+                if invited is None:
+                    raise RuntimeError("relation ai_testers does not exist")
+                return InvitedRows(invited)
             return CountQuery(counts or {})
     monkeypatch.setattr(runner, "supabase", DB())
+
+
+class InvitedRows(FakeQuery):
+    def __init__(self, logins):
+        super().__init__([])
+        self.logins, self.want = logins, None
+
+    def eq(self, k, v):
+        assert k == "github_login"
+        self.want = v
+        return self
+
+    def execute(self):
+        return type("R", (), {"data": [{"github_login": x} for x in self.logins if x == self.want]})()
 
 
 SCAN = {"id": "s1", "user_id": "user-1", "use_ai": True}
@@ -292,6 +321,20 @@ def test_uninvited_user_gets_rules_only_with_reason(monkeypatch):
     _ai_env(monkeypatch, "someone-else")
     ok, note = runner.ai_decision(SCAN)
     assert not ok and "自己的金鑰" in note
+
+
+def test_login_on_website_list_can_use_ai(monkeypatch):
+    _ai_env(monkeypatch, None, invited=("me",))
+    assert runner.ai_decision(SCAN) == (True, None)
+    _ai_env(monkeypatch, None, invited=("someone",))
+    assert runner.ai_decision(SCAN)[0] is False
+
+
+def test_unreadable_website_list_blocks_ai_but_not_secret_list(monkeypatch):
+    _ai_env(monkeypatch, None, invited=None)
+    assert runner.ai_decision(SCAN)[0] is False
+    _ai_env(monkeypatch, "me", invited=None)
+    assert runner.ai_decision(SCAN)[0] is True
 
 
 def test_star_opens_ai_to_everyone(monkeypatch):

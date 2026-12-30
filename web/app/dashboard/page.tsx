@@ -25,12 +25,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const gh = user?.identities?.find((i) => i.provider === "github");
   const githubId = (gh?.identity_data?.provider_id as string | undefined) ?? gh?.id ?? null;
 
-  const [{ data: installs }, full] = await Promise.all([
+  const [{ data: installs }, full, { data: isAdmin }] = await Promise.all([
     // select("*")：migration 005 還沒跑時少一欄也不會讓整頁讀不到
     supabase.from("installations").select("*").order("created_at"),
     supabase.from("repos")
       .select("id, full_name, language, auto_scan, last_scan:scans!repos_last_scan_fk(id, status, score, summary, created_at, triggered_by, meta)")
       .order("full_name"),
+    supabase.rpc("is_admin"),   // 只決定要不要顯示連結，真正的限制在 middleware 與 RLS
   ]);
   let repoRows: unknown[] | null = full.data;
   if (full.error) {
@@ -59,6 +60,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <h1 className="text-3xl font-bold">{d.title}</h1>
         </div>
         <div className="flex items-center gap-4 text-sm">
+          {isAdmin === true && <Link href="/admin" className="text-primary hover:underline">{copy.admin.nav}</Link>}
           <Link href="/security" className="text-muted hover:text-text">{d.security}</Link>
           <form action="/auth/logout" method="post">
             <button className="text-muted hover:text-text">{d.logout}</button>
