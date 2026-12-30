@@ -14,12 +14,12 @@ export function CompareTable() {
   const c = copy.compare;
   return (
     <section id="compare" className="flex scroll-mt-6 flex-col gap-4">
-      <h2 className="text-2xl font-bold text-balance">{c.title}</h2>
+      <h2 className="font-serif text-[1.65rem] font-black leading-snug text-balance sm:text-4xl">{c.title}</h2>
       <p className="text-muted">{c.lead}</p>
-      <div className="rounded-card border border-border bg-surface">
+      <div className="sheet">
         <table className="w-full table-fixed border-collapse text-left text-sm leading-relaxed">
           <thead>
-            <tr className="border-b border-border">
+            <tr className="border-b-2 border-text">
               <th scope="col" className="w-[36%] p-3 sm:p-4"><span className="sr-only">{c.item}</span></th>
               <th scope="col" className="p-3 text-base font-semibold sm:p-4">{c.basic}</th>
               <th scope="col" className="p-3 text-base font-semibold text-primary sm:p-4">{c.ai}</th>

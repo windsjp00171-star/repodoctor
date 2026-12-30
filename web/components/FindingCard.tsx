@@ -1,7 +1,7 @@
 "use client";
 import { copy, lessonFor, withScore } from "@/lib/copy";
 import type { Finding } from "@/lib/types";
-import { CopyButton } from "./CopyButton";
+import { Prescription } from "./Prescription";
 
 const SEV_STYLE: Record<string, string> = {
   critical: "text-critical border-critical",
@@ -33,18 +33,18 @@ export function FindingCard({ f, id, advanced, open, context }: { f: Finding; id
   const loc = f.file_path ? `${f.file_path}${f.line ? `：第 ${f.line} 行` : ""}` : null;
   return (
     <details id={id} open={open}
-      className={`group scroll-mt-6 rounded-card border bg-surface ${f.severity === "critical" ? "animate-critical border-critical/60" : "border-border"}`}>
-      <summary className="grid cursor-pointer list-none grid-cols-[auto_1fr_auto] items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
-        <span className={`whitespace-nowrap rounded border px-2 py-1 font-mono text-xs font-semibold ${SEV_STYLE[f.severity]}`}>
+      className="group scroll-mt-6 border-b border-border">
+      <summary className="grid cursor-pointer list-none grid-cols-[auto_1fr_auto] items-center gap-3 py-4 hover:bg-bg/40 [&::-webkit-details-marker]:hidden">
+        <span className={`whitespace-nowrap rounded border px-2 py-1 text-xs font-bold ${SEV_STYLE[f.severity]}`}>
           {SEV_ICON[f.severity]} {copy.severities[f.severity]}
         </span>
-        <span className="min-w-0 font-semibold">{f.title}</span>
+        <span className="min-w-0 text-lg font-bold leading-snug [overflow-wrap:anywhere]">{f.title}</span>
         <span className="hidden whitespace-nowrap text-xs text-muted sm:inline">
           {copy.categories[f.category]}{f.source === "ai" ? "・AI" : ""}
         </span>
       </summary>
-      <div className="flex flex-col gap-3 px-4 pb-4">
-        <p className="whitespace-pre-line leading-relaxed"><Inline text={f.plain_explanation} /></p>
+      <div className="flex flex-col gap-4 pb-7">
+        <p className="max-w-[70ch] whitespace-pre-line leading-relaxed"><Inline text={f.plain_explanation} /></p>
         {advanced && (
           <div className="flex flex-col gap-2 text-sm text-muted">
             <p className="whitespace-pre-line"><Inline text={f.advanced_explanation} /></p>
@@ -53,7 +53,7 @@ export function FindingCard({ f, id, advanced, open, context }: { f: Finding; id
           </div>
         )}
         {(lesson.risk || terms.length > 0) && (
-          <details open className="rounded-md border border-border bg-bg p-3 text-sm">
+          <details open className="rounded-md bg-bg/50 p-4 text-sm">
             <summary className="cursor-pointer font-semibold">{copy.learn.heading}</summary>
             <div className="mt-2 flex flex-col gap-3 leading-relaxed">
               <p className="text-muted">{copy.learn.lead}</p>
@@ -76,13 +76,7 @@ export function FindingCard({ f, id, advanced, open, context }: { f: Finding; id
             </div>
           </details>
         )}
-        <div className="rounded-md border border-border bg-bg">
-          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs text-muted">
-            <span>{copy.report.fix}</span>
-            <CopyButton text={context ? withScore(context, f.fix_prompt) : f.fix_prompt} />
-          </div>
-          <pre className="whitespace-pre-wrap break-words p-3 font-sans text-sm leading-relaxed">{f.fix_prompt}</pre>
-        </div>
+        <Prescription body={f.fix_prompt} text={context ? withScore(context, f.fix_prompt) : f.fix_prompt} />
         {copy.course.units[f.category] && (
           <p className="text-sm text-muted">
             {copy.course.lead}

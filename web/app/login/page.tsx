@@ -22,7 +22,7 @@ function LoginInner() {
       <p className="text-muted">{copy.login.sub}</p>
       {params.get("error") && <p role="alert" className="text-sm text-critical">{copy.login.error}</p>}
       <button type="button" onClick={login} disabled={busy}
-        className="rounded-md bg-primary px-5 py-3 font-semibold text-bg transition hover:brightness-110 disabled:opacity-60">
+        className="rounded-md bg-primary px-5 py-3 font-semibold text-surface transition hover:brightness-110 disabled:opacity-60">
         {busy ? "…" : copy.login.button}
       </button>
       <p className="text-xs text-muted">

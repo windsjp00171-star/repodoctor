@@ -53,7 +53,7 @@ export function AiTesters({ initial }: { initial: Tester[] }) {
             autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="github-login-hint"
             className="min-w-0 flex-1 rounded-md border border-border bg-bg px-3 py-2.5 font-mono text-sm" />
           <button disabled={busy || !value.trim()}
-            className="rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-bg transition hover:brightness-110 disabled:opacity-50">
+            className="rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-surface transition hover:brightness-110 disabled:opacity-50">
             {a.add}
           </button>
         </div>
@@ -80,7 +80,7 @@ export function AiTesters({ initial }: { initial: Tester[] }) {
               {asking === t.github_login ? (
                 <div className="flex gap-2">
                   <button type="button" disabled={busy} onClick={() => remove(t.github_login)}
-                    className="rounded-md bg-critical px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50">{a.removeConfirm}</button>
+                    className="rounded-md bg-critical px-3 py-2 text-sm font-semibold text-surface disabled:opacity-50">{a.removeConfirm}</button>
                   <button type="button" onClick={() => setAsking(null)}
                     className="rounded-md border border-border px-3 py-2 text-sm text-muted">{a.cancel}</button>
                 </div>

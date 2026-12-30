@@ -20,7 +20,7 @@ export function InstallGuide({ installUrl }: { installUrl: string }) {
         ))}
       </ol>
       <div className="flex flex-wrap items-center gap-4">
-        <a href={installUrl} className="rounded-md bg-primary px-5 py-3 font-semibold text-bg transition hover:brightness-110">
+        <a href={installUrl} className="rounded-md bg-primary px-5 py-3 font-semibold text-surface transition hover:brightness-110">
           {d.install} →
         </a>
         <Link href="/security" className="text-sm text-muted underline-offset-4 hover:text-text hover:underline">

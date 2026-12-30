@@ -2,39 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 設計 token（SPEC「設計 token（初稿）」）。深色是預設，淺色模式第二階段再做。 */
+/* 設計 token：「健檢報告書」。淺綠診間底、白色報告紙、深綠墨水、紅字異常、藍色處方。
+   只有這一個地方寫色碼，元件一律用 tailwind.config.ts 的名稱。 */
 :root {
-  --bg: 10 14 20;          /* #0A0E14 */
-  --surface: 17 24 33;     /* #111821 */
-  --border: 31 42 55;      /* #1F2A37 */
-  --text: 230 237 243;     /* #E6EDF3 */
-  --text-muted: 139 152 169; /* #8B98A9 */
-  --primary: 34 211 238;   /* #22D3EE 電光青 */
-  --critical: 244 63 94;   /* #F43F5E */
-  --high: 245 158 11;      /* #F59E0B */
-  --medium: 234 179 8;     /* #EAB308 */
-  --healthy: 52 211 153;   /* #34D399 */
-  color-scheme: dark;
+  --bg: 223 234 228;         /* #DFEAE4 診間淺綠 */
+  --surface: 255 255 255;    /* 報告紙 */
+  --border: 169 199 186;     /* #A9C7BA 表格線 */
+  --text: 18 51 42;          /* #12332A 墨綠 */
+  --text-muted: 69 96 86;    /* #456056 */
+  --primary: 11 107 80;      /* #0B6B50 主要動作 */
+  --critical: 184 16 44;     /* #B8102C 異常紅字 */
+  --high: 133 77 0;          /* #854D00 */
+  --medium: 104 86 0;        /* #685600 */
+  --healthy: 11 107 80;      /* #0B6B50 */
+  --rx: 36 64 168;           /* #2440A8 處方藍 */
+  --rx-tint: 243 248 255;    /* #F3F8FF 處方底 */
+  color-scheme: light;
+  accent-color: rgb(var(--primary));
 }
 
-body {
-  background-color: rgb(var(--bg));
-  color: rgb(var(--text));
-  background-image:
-    linear-gradient(rgb(var(--border) / 0.35) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--border) / 0.35) 1px, transparent 1px);
-  background-size: 48px 48px;
-}
+body { background-color: rgb(var(--bg)); color: rgb(var(--text)); }
+::selection { background: rgb(var(--primary)); color: rgb(var(--surface)); }
+.sheet { background: rgb(var(--surface)); box-shadow: 0 18px 40px -18px rgb(var(--text) / 0.35); }
 
 :focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 
 @keyframes scanline { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
-@keyframes pulse-border { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--critical) / 0.0); } 50% { box-shadow: 0 0 0 3px rgb(var(--critical) / 0.25); } }
+@keyframes stamp { from { opacity: 0; scale: 1.7; filter: blur(3px); } 60% { opacity: 1; scale: 0.96; filter: none; } }
 .animate-scanline { animation: scanline var(--motion-scan) linear infinite; }
-.animate-critical { animation: pulse-border var(--motion-pulse) ease-in-out infinite; }
+.animate-stamp { animation: stamp var(--motion-stamp) cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 
-/* 尊重「減少動態效果」：動畫全部改成淡入（SPEC 底線規則） */
+/* 尊重「減少動態效果」：動畫全部關掉（SPEC 底線規則） */
 @media (prefers-reduced-motion: reduce) {
-  .animate-scanline, .animate-critical { animation: none; }
+  .animate-scanline, .animate-stamp { animation: stamp var(--motion-stamp) cubic-bezier(0.16, 1, 0.3, 1) backwards; }
   * { transition-duration: 0.01ms !important; }
 }

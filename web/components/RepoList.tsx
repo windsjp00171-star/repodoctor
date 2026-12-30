@@ -77,7 +77,7 @@ export function RepoList({ repos, aiEnabled }: { repos: Repo[]; aiEnabled: boole
                 )}
                 <div className="mt-2 flex gap-2">
                   <button type="button" onClick={() => start(r.id)} disabled={busy !== null}
-                    className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-bg transition hover:brightness-110 disabled:opacity-50">
+                    className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-surface transition hover:brightness-110 disabled:opacity-50">
                     {busy === r.id ? "啟動中…" : copy.projects.start}
                   </button>
                   {last && (
