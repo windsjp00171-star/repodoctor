@@ -21,6 +21,14 @@ test("網站寫的每日次數跟 worker 的設定一致", () => {
   }
 });
 
+test("比較頁：台幣換算、來源與次數", async () => {
+  const { rivals, twd, rivalCopy } = await import("../lib/rivals.ts");
+  assert.deepEqual([9, 19, 29, 49].map(twd), [290, 610, 930, 1570]);
+  for (const r of rivals) assert.ok(r.url.startsWith("https://") && r.prices.length, r.name);
+  const daily = readFileSync(new URL("../../worker/config.py", import.meta.url), "utf8").match(/^DAILY_SCANS_PER_USER = (\d+)/m)[1];
+  assert.ok(rivalCopy.us.free.includes(`每天 ${daily} 次`));
+});
+
 test("每一步的狀態", () => {
   const at = (...a) => stepStates(...a).map((s) => s.state[0]).join("");
   assert.equal(at(0, false, true), "wwwww");

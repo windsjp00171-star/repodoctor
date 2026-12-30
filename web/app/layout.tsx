@@ -22,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="mx-auto flex max-w-6xl flex-col gap-14 px-4 py-8 sm:px-6">{children}</main>
         <footer className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 border-t border-border px-4 py-6 text-xs text-muted sm:px-6">
           <Link href="/pricing" className="hover:text-text hover:underline">{footer.pricing}</Link>
+          <Link href="/compare" className="hover:text-text hover:underline">{footer.compare}</Link>
           <Link href="/privacy" className="hover:text-text hover:underline">{footer.privacy}</Link>
           <Link href="/terms" className="hover:text-text hover:underline">{footer.terms}</Link>
           <Link href="/security" className="hover:text-text hover:underline">{footer.security}</Link>
