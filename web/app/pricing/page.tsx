@@ -2,6 +2,7 @@ import Link from "next/link";
 import { copy } from "@/lib/copy";
 import { CONTACT_LABEL, CONTACT_URL, refundRules } from "@/lib/legal";
 import { AI_LATER_PRICE, AI_ON_SALE, AI_PRICE } from "@/lib/pricing";
+import { rivalCopy } from "@/lib/rivals";
 
 export const metadata = { title: "費用說明 — RepoDoctor" };
 
@@ -22,6 +23,7 @@ export default function Pricing() {
       <header className="flex max-w-3xl flex-col gap-3">
         <h1 className="font-serif text-3xl font-black sm:text-5xl">{p.title}</h1>
         <p className="text-lg leading-relaxed text-muted">{p.lead}</p>
+        <Link href="/compare" className="self-start font-medium text-primary underline underline-offset-4">{rivalCopy.link}</Link>
       </header>
       <section className="sheet grid gap-10 px-4 py-8 sm:px-10 lg:grid-cols-[1fr_1.5fr] lg:gap-14">
         <div>
