@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       eval_ai:
-        description: "只實測 AI 登入與權限檢查的準確率（假專案，會花幾塊錢 AI 費用；不處理健檢）"
+        description: "只實測 AI 登入與權限檢查的準確率（假專案，每次約 NT$10 的 AI 費用；不處理健檢）"
         type: boolean
         default: false
   schedule:

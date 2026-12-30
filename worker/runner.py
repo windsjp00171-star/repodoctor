@@ -130,16 +130,16 @@ def ai_decision(scan: dict) -> tuple[bool, str | None]:
     if not scan.get("use_ai"):
         return False, None
     if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("GROQ_API_KEY")):
-        return False, "AI 分析還沒開放，這次只跑規則掃描"
+        return False, "AI 健檢還沒開放，這次只跑普通健檢"
     allow = _ai_allowlist()
     if allow is not None:
         login = (github_login_of(scan["user_id"]) or "").lower()
         if login not in allow:
-            return False, "AI 分析目前只開放給受邀的測試者，這次只跑規則掃描。想用 AI，可以用自己的金鑰在自己電腦跑開源的健檢引擎"
+            return False, "AI 健檢目前只開放給受邀的測試者，這次只跑普通健檢。想用 AI，可以用自己的金鑰在自己電腦跑開源的健檢引擎"
     if _count_scans(30, scan["id"], scan["user_id"], ai_only=True) >= config.AI_SCANS_PER_USER_PER_30_DAYS:
-        return False, f"你最近 30 天的 AI 分析次數已用完（{config.AI_SCANS_PER_USER_PER_30_DAYS} 次），這次只跑規則掃描"
+        return False, f"你最近 30 天的 AI 健檢次數已用完（{config.AI_SCANS_PER_USER_PER_30_DAYS} 次），這次只跑普通健檢"
     if _count_scans(30, scan["id"], ai_only=True) >= config.AI_SCANS_GLOBAL_PER_30_DAYS:
-        return False, "本月全站的 AI 分析名額已滿，這次只跑規則掃描"
+        return False, "本月全站的 AI 健檢名額已滿，這次只跑普通健檢"
     return True, None
 
 
@@ -176,7 +176,7 @@ def process_scan(scan: dict):
         github_app.shallow_clone(inst["github_installation_id"], repo["full_name"], workdir + "/repo")
         report = run_scan(workdir + "/repo", use_ai=use_ai, on_progress=on_progress,
                           project_name=repo["full_name"],
-                          ai_off_note=ai_off_note or ("自動健檢只跑規則掃描" if auto else "這次沒有勾選 AI 分析"))
+                          ai_off_note=ai_off_note or ("自動健檢只跑普通健檢" if auto else "這次沒有勾選 AI 健檢"))
     except github_app.GitHubError as e:
         return _fail(scan_id, str(e))
     except Exception:
@@ -265,7 +265,7 @@ def process_quick_scan(q: dict):
         if _dir_mb(workdir + "/repo") > config.QUICK_MAX_REPO_MB:
             raise github_app.GitHubError(f"這個 repo 超過 {config.QUICK_MAX_REPO_MB} MB，秒檢不支援；請登入後用 GitHub App 健檢")
         report = run_scan(workdir + "/repo", use_ai=False, project_name=q["full_name"],
-                          ai_off_note="免登入秒檢只跑規則掃描；登入後可以健檢私人 repo、加上 AI 分析")
+                          ai_off_note="免登入秒檢只跑普通健檢；登入後可以健檢私人 repo、加上 AI 健檢")
     except github_app.GitHubError as e:
         supabase.table("quick_scans").update({"status": "failed", "error": str(e), "finished_at": _now()}).eq("id", qid).execute()
         return

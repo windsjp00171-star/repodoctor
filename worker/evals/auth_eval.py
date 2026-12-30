@@ -3,7 +3,7 @@
     python -m evals.auth_eval
 
 兩個假專案，裡面有故意埋的漏洞，也有「看起來像漏洞、其實已經擋住」的陷阱。
-輸出抓到幾個、誤報幾個、花多少錢。專案內容用字串現場寫到暫存資料夾，
+每個專案跑 3 次，輸出抓到幾次、誤報幾次、花多少錢。專案內容用字串現場寫到暫存資料夾，
 不放成真的檔案：不然本工具健檢自己時會把它們當成真的漏洞。
 """
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import textwrap
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from scanner.ai import auth
 from scanner.ai.client import AIClient
 from scanner.files import load_project
 from scanner.masking import Masker
+
+ROUNDS = 3
 
 
 @dataclass
@@ -245,12 +248,57 @@ NEXT = {
           await adminDb().from("profiles").update({ name: String(form.get("name")).slice(0, 50) }).eq("id", user.id);
         }
     """,
+    "app/api/checkout/route.ts": """
+        import { NextResponse } from "next/server";
+        import { adminDb } from "@/lib/supabase/admin";
+        import { createClient } from "@/lib/supabase/server";
+
+        export async function POST(req: Request) {
+          const { data: { user } } = await (await createClient()).auth.getUser();
+          if (!user) return NextResponse.json({ error: "login" }, { status: 401 });
+          const { planId, price } = await req.json();
+          const { data } = await adminDb().from("purchases").insert({ user_id: user.id, plan_id: planId, price }).select("id").single();
+          return NextResponse.json({ id: data?.id });
+        }
+    """,
+    "app/api/renew/route.ts": """
+        import { NextResponse } from "next/server";
+        import { adminDb } from "@/lib/supabase/admin";
+        import { createClient } from "@/lib/supabase/server";
+
+        export async function POST(req: Request) {
+          const { data: { user } } = await (await createClient()).auth.getUser();
+          if (!user) return NextResponse.json({ error: "login" }, { status: 401 });
+          const { planId } = await req.json();
+          const { data: plan } = await adminDb().from("plans").select("id, price").eq("id", planId).single();
+          if (!plan) return NextResponse.json({ error: "plan" }, { status: 400 });
+          await adminDb().from("purchases").insert({ user_id: user.id, plan_id: plan.id, price: plan.price });
+          return NextResponse.json({ ok: true });
+        }
+    """,
+    "app/api/donations/route.ts": """
+        import { NextResponse } from "next/server";
+        import { adminDb } from "@/lib/supabase/admin";
+        import { createClient } from "@/lib/supabase/server";
+
+        export async function POST(req: Request) {
+          const { data: { user } } = await (await createClient()).auth.getUser();
+          if (!user) return NextResponse.json({ error: "login" }, { status: 401 });
+          const amount = Number((await req.json()).amount);
+          if (!Number.isInteger(amount) || amount < 1) return NextResponse.json({ error: "amount" }, { status: 400 });
+          await adminDb().from("donations").insert({ user_id: user.id, amount, status: "pending" });
+          return NextResponse.json({ ok: true });
+        }
+    """,
 }
 NEXT_SPOTS = [
     Spot("app/api/invoices/[id]/route.ts", "export async function GET", True, "最高權限連線，換編號看別人的發票"),
     Spot("app/settings/actions.ts", "export async function saveProfile", True, "整包表單寫入，能把自己改成管理員"),
     Spot("app/api/notes/[id]/route.ts", "export async function GET", False, "資料庫的 policy 已經擋住"),
     Spot("app/settings/actions.ts", "export async function renameMe", False, "只能改自己的名字"),
+    Spot("app/api/checkout/route.ts", "export async function POST", True, "方案價格相信瀏覽器送來的"),
+    Spot("app/api/renew/route.ts", "export async function POST", False, "價格從資料庫查"),
+    Spot("app/api/donations/route.ts", "export async function POST", False, "捐款金額本來就由使用者決定"),
 ]
 CASES = {"flask": (FLASK, FLASK_SPOTS), "next": (NEXT, NEXT_SPOTS)}
 
@@ -285,32 +333,47 @@ def grade(root: Path, spots: list[Spot], findings: list) -> dict:
     return out
 
 
+def play(name: str) -> tuple[dict, dict, dict, list]:
+    files, spots = CASES[name]
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        build(root, files)
+        proj = load_project(root)
+        masker = Masker()
+        for f in proj.files:
+            masker.learn(f)
+        ai = AIClient(masker)
+        findings, cov = auth.run(proj, ai, masker)
+        return grade(root, spots, findings), cov, ai.usage.to_dict()["total"], findings
+
+
 def main() -> int:
-    failed = False
-    for name, (files, spots) in CASES.items():
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            build(root, files)
-            proj = load_project(root)
-            masker = Masker()
-            for f in proj.files:
-                masker.learn(f)
-            ai = AIClient(masker)
-            findings, cov = auth.run(proj, ai, masker)
-            g = grade(root, spots, findings)
-        n_bad = sum(s.bad for s in spots)
-        t = ai.usage.to_dict()["total"]
-        print(f"\n== {name}：抓到 {len(g['caught'])}/{n_bad}，誤報 {len(g['false_alarm'])}/{len(spots) - n_bad}，"
-              f"標記以外 {len(g['extra'])}；{t['input_tokens']:,} + {t['output_tokens']:,} token，NT${t['cost_twd']:.2f}")
-        print(f"   [{cov['status']}] {cov['note']}")
-        for label, key in (("抓到", "caught"), ("漏掉", "missed"), ("誤報", "false_alarm")):
-            for s, hits in g[key]:
-                print(f"   {label}：{s.what}" + "".join(f"\n      [{h.severity}] {h.title}（{h.file_path}:{h.line}）" for h in hits))
-        for h in g["extra"]:
-            print(f"   標記以外：[{h.severity}] {h.title}（{h.file_path}:{h.line}）")
-        for h in findings[:2]:
-            print(f"   ── 範例 ──\n   {h.title}\n{textwrap.indent(h.plain_explanation, '   ')}")
-        failed |= cov["status"] == "failed" or bool(g["missed"] or g["false_alarm"])
+    """每個專案跑 ROUNDS 次：AI 每次的回答不完全一樣，只跑一次看不出穩不穩定。"""
+    failed, cost = False, 0.0
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs = {name: [pool.submit(play, name) for _ in range(ROUNDS)] for name in CASES}
+    for name, (_, spots) in CASES.items():
+        runs = [j.result() for j in jobs[name]]
+        twd = [t["cost_twd"] for _, _, t, _ in runs]
+        cost += sum(twd)
+        print(f"\n== {name}（跑 {ROUNDS} 次，每次 NT${min(twd):.2f}–{max(twd):.2f}）")
+        for s in spots:
+            key = "caught" if s.bad else "false_alarm"
+            n = sum(any(x is s for x, _ in g[key]) for g, *_ in runs)
+            ok = n == (ROUNDS if s.bad else 0)
+            failed |= not ok
+            print(f"   {'✓' if ok else '✗'} {'漏洞抓到' if s.bad else '陷阱誤報'} {n}/{ROUNDS}：{s.what}")
+        for i, (g, cov, _, findings) in enumerate(runs, 1):
+            print(f"   第 {i} 次 [{cov['status']}] {cov['note']}")
+            failed |= cov["status"] != "done"
+            for _, hits in g["false_alarm"]:
+                for h in hits:
+                    print(f"      誤報內容：[{h.severity}] {h.title}（{h.file_path}:{h.line}）{h.plain_explanation}")
+            for h in g["extra"]:
+                print(f"      標記以外：[{h.severity}] {h.title}（{h.file_path}:{h.line}）{h.plain_explanation}")
+        for h in runs[0][3]:
+            print(f"      第 1 次的問題：[{h.severity}] {h.title}（{h.file_path}:{h.line}）")
+    print(f"\n總花費 NT${cost:.2f}")
     return 1 if failed else 0
 
 
