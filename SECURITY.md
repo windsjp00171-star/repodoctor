@@ -9,7 +9,7 @@ RepoDoctor 是幫別人做資安健檢的工具，我們自己的資安更要守
 
 ## 範圍
 
-- 網站：https://repodoctor-psi.vercel.app
+- 網站：https://repodoctor.app
 - 健檢主機（`worker/`）、資料庫權限（`supabase/migrations/`）、GitHub App `repodoctortw`
 
 請不要測試別人的帳號或資料、不要做會影響服務的壓力測試。
